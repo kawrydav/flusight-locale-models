@@ -1,15 +1,13 @@
 """Replays past weeks: forecast with only what was known then, and compare with the CDC baseline."""
 from __future__ import annotations
 
-import urllib.error
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from .data import ADMISSIONS, DATA, HUB, WEEK, History
+from .data import ADMISSIONS, DATA, WEEK, History, fetch
 from .scoring import LEVELS, wis
 
 HORIZONS = (0, 1, 2, 3)
@@ -21,13 +19,10 @@ def baseline(date: pd.Timestamp, folder: Path = DATA / "baseline") -> pd.DataFra
     path = folder / name
     if not path.exists():
         folder.mkdir(parents=True, exist_ok=True)
-        try:
-            with urllib.request.urlopen(HUB + "model-output/FluSight-baseline/" + name, timeout=60) as r:
-                path.write_bytes(r.read())
-        except urllib.error.HTTPError as e:
-            if e.code == 404:
-                return None
-            raise
+        content = fetch("model-output/FluSight-baseline/" + name)
+        if content is None:
+            return None
+        path.write_bytes(content)
     t = pd.read_csv(path, dtype={"location": str, "output_type_id": str})
     t = t[(t["target"] == ADMISSIONS) & (t["output_type"] == "quantile")]
     return t.assign(level=t["output_type_id"].astype(float).round(3)).pivot_table(

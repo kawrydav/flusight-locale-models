@@ -1,6 +1,8 @@
 """Hub data, and what was known of it at each forecast deadline."""
 from __future__ import annotations
 
+import time
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,11 +16,31 @@ ADMISSIONS, ER = "wk inc flu hosp", "wk inc flu prop ed visits"
 WEEK = pd.Timedelta(weeks=1)
 
 
+def fetch(path: str, tries: int = 5) -> bytes | None:
+    """Download a hub file, retrying temporary failures. None if the file does not exist."""
+    for i in range(tries):
+        try:
+            with urllib.request.urlopen(HUB + path, timeout=60) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            if e.code not in (429, 500, 502, 503, 504) or i == tries - 1:
+                raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            if i == tries - 1:
+                raise
+        time.sleep(2 ** i)
+
+
 def update(folder: Path = DATA) -> Path:
     """Download the hub's data file, which holds every past release (about 4 MB)."""
     folder.mkdir(parents=True, exist_ok=True)
     path, tmp = folder / "time-series.parquet", folder / "download.tmp"
-    urllib.request.urlretrieve(HUB + "target-data/time-series.parquet", tmp)
+    content = fetch("target-data/time-series.parquet")
+    if content is None:
+        raise SystemExit("The hub's data file was not found. Has it moved?")
+    tmp.write_bytes(content)
     pd.read_parquet(tmp, columns=["as_of"])  # fails here, before replacing the old file, if the download is broken
     tmp.replace(path)
     return path

@@ -1,7 +1,11 @@
+import io
+import urllib.error
+
 import numpy as np
 import pandas as pd
 import pytest
 
+from localeflu import data
 from localeflu.clues import CLUES, Context
 from localeflu.data import ADMISSIONS, ER, History
 from localeflu.locales import CODES
@@ -84,3 +88,18 @@ def test_config_is_valid_and_errors_are_clear():
     assert build_model(c, {"recipe": "admissions_er", "penalty": 2.0}).penalty == 2.0
     with pytest.raises(ValueError, match="Unknown clues"):
         build_model(c, {"recipe": "admissions_er", "clues": ["typo"]})
+
+
+def test_download_retries_temporary_errors_but_not_missing_files(monkeypatch):
+    replies = [503, 503, b"ok", 404]
+
+    def fake(url, timeout):
+        x = replies.pop(0)
+        if isinstance(x, int):
+            raise urllib.error.HTTPError(url, x, "", {}, None)
+        return io.BytesIO(x)
+
+    monkeypatch.setattr(data.urllib.request, "urlopen", fake)
+    monkeypatch.setattr(data.time, "sleep", lambda s: None)
+    assert data.fetch("x") == b"ok"
+    assert data.fetch("x") is None and not replies
