@@ -66,7 +66,8 @@ def test_clue_growth_values_do_not_look_ahead(name):
 
 
 def test_submission_format():
-    t = build(load_config(), fake_history().snapshot(REF))
+    only_ny = {**load_config(), "locales": {k: False for k in CODES if k != "NY"}}
+    t = build(only_ny, fake_history().snapshot(REF))
     assert len(t) == 4 * 23 and set(t["location"]) == {"36"} and set(t["horizon"]) == {0, 1, 2, 3}
     assert (pd.to_datetime(t["target_end_date"]) - REF).dt.days.eq(7 * t["horizon"]).all()
 
@@ -74,7 +75,10 @@ def test_submission_format():
 def test_config_is_valid_and_errors_are_clear():
     assert len(CODES) == 53 and len(LEVELS) == 23
     c = load_config()
-    assert locale_models(c)
+    assert set(locale_models({**c, "locales": {}})) == set(CODES)
+    c["locales"] = {"PA": "admissions_only", "PR": False}
+    m = locale_models(c)
+    assert "PR" not in m and len(m) == 52 and "er_growth" not in m["PA"].clues and "er_growth" in m["NY"].clues
     for r in c["recipes"].values():
         assert r["model"] in MODELS and set(r["clues"]) <= set(CLUES)
     assert build_model(c, {"recipe": "admissions_er", "penalty": 2.0}).penalty == 2.0

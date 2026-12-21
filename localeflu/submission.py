@@ -30,18 +30,25 @@ def locale_models(config: dict) -> dict:
     unknown = set(config["locales"]) - set(CODES)
     if unknown:
         raise ValueError(f"Unknown locales: {sorted(unknown)}")
-    return {k: build_model(config, v) for k, v in config["locales"].items()}
+    chosen = {k: config["locales"].get(k, config["default"]["recipe"]) for k in CODES}
+    return {k: build_model(config, v) for k, v in chosen.items() if v is not False}
 
 
 def build(config: dict, snap: Snapshot, horizons=(0, 1, 2, 3)) -> pd.DataFrame:
     parts = []
     for name, model in locale_models(config).items():
-        q = model.forecast(snap, CODES[name], horizons)
+        try:
+            q = model.forecast(snap, CODES[name], horizons)
+        except ValueError as e:  # one state's data problem must not stop the others
+            print(f"WARNING: {name} left out of the submission: {e}")
+            continue
         for h, row in zip(horizons, q):
             parts.append(pd.DataFrame({
                 "reference_date": snap.reference_date.date(), "target": ADMISSIONS, "horizon": h, "location": CODES[name],
                 "target_end_date": (snap.reference_date + h * WEEK).date(), "output_type": "quantile",
                 "output_type_id": LEVELS, "value": row.round(2)}))
+    if not parts:
+        raise ValueError("No locale could be forecast")
     table = pd.concat(parts, ignore_index=True)
     check(table)
     return table

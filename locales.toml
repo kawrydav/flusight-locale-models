@@ -1,4 +1,4 @@
-# Which model forecasts which locale. This is the file to edit when adding a state.
+# Which model forecasts which locale. This is the file to edit when refining a state.
 
 [submission]
 team = "kawrydav"          # placeholder: pick the real names before submitting to the CDC hub
@@ -15,8 +15,13 @@ model = "ridge_growth"
 clues = ["admissions_growth", "admissions_level", "national_growth", "season",
          "er_growth", "er_vs_admissions", "er_level"]
 
-# --- Locales: two-letter code = recipe. Locales not listed are left out of the submission ---
-# To override a setting for one locale:  CA = { recipe = "admissions_er", penalty = 2.0 }
+# --- Locales ---
+# All 53 locales use the default recipe, except those listed under [locales]. Examples:
+#   PA = "admissions_only"                              a different recipe
+#   CA = { recipe = "admissions_er", penalty = 2.0 }    the same recipe with a setting changed
+#   PR = false                                          left out of the submission
+
+[default]
+recipe = "admissions_er"
 
 [locales]
-NY = "admissions_er"

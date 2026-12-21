@@ -1,10 +1,12 @@
-"""python -m localeflu update | forecast [--date YYYY-MM-DD] | backtest [--locales NY,CA --recipe NAME]"""
+"""python -m localeflu update | forecast [--date YYYY-MM-DD] | backtest [--locales NY,CA] [--recipes NAME,NAME]"""
 import argparse
 from datetime import date, timedelta
 
+import pandas as pd
+
 from . import backtest, data
 from .locales import CODES
-from .submission import ROOT, build, load_config, locale_models
+from .submission import ROOT, build, build_model, load_config, locale_models
 
 
 def main():
@@ -15,8 +17,8 @@ def main():
     f.add_argument("--date", help="reference date, a Saturday (default: the coming one)")
     f.add_argument("--allow-old-data", action="store_true", help="forecast even if last week's numbers are not out yet")
     b = sub.add_parser("backtest", help="score the models on past seasons against the CDC baseline")
-    b.add_argument("--locales", help="comma-separated codes, or 'all' (default: those in locales.toml)")
-    b.add_argument("--recipe", help="use this recipe for every locale")
+    b.add_argument("--locales", help="comma-separated codes (default: all)")
+    b.add_argument("--recipes", help="recipes to compare side by side (default: each locale's own, from locales.toml)")
     a = p.parse_args()
     if a.cmd == "update":
         print("saved", data.update())
@@ -36,12 +38,23 @@ def main():
         table.to_csv(path, index=False)
         print("wrote", path)
         return
-    if a.locales or a.recipe:
-        names = list(CODES) if a.locales == "all" else a.locales.split(",") if a.locales else list(config["locales"])
-        config["locales"] = {n: a.recipe or config["locales"].get(n, "admissions_er") for n in names}
-    r = backtest.run({CODES[k]: m for k, m in locale_models(config).items()}, history)
-    t = backtest.summary(r).rename(index={v: k for k, v in CODES.items()})
-    print("Error relative to the CDC baseline (below 1 is better), by season start year\n" + t.round(3).to_string())
+    names = a.locales.split(",") if a.locales else list(CODES)
+    if set(names) - set(CODES):
+        raise SystemExit(f"Unknown locales: {sorted(set(names) - set(CODES))}")
+    if a.recipes:
+        if set(a.recipes.split(",")) - set(config["recipes"]):
+            raise SystemExit(f"Unknown recipe. Available: {sorted(config['recipes'])}")
+        runs = {r: {n: build_model(config, r) for n in names} for r in a.recipes.split(",")}
+    else:
+        chosen = locale_models(config)
+        runs = {"locales.toml": {n: chosen[n] for n in names if n in chosen}}
+    tables = {}
+    for label, models in runs.items():
+        t = backtest.summary(backtest.run({CODES[n]: m for n, m in models.items()}, history))
+        tables[label] = t.rename(index={v: k for k, v in CODES.items()}).loc[list(models)]
+    result = pd.concat(tables, names=["recipe"]).swaplevel() if len(tables) > 1 else tables[label]
+    result = result.sort_index(level=0, sort_remaining=False) if len(tables) > 1 else result
+    print("Error relative to the CDC baseline (below 1 is better), by season start year\n" + result.round(3).to_string())
 
 
 if __name__ == "__main__":
