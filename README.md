@@ -4,7 +4,7 @@ Weekly forecasts of flu hospital admissions for the [CDC FluSight challenge](htt
 Instead of one model for the whole country, each locale (a state, DC, Puerto Rico or the US) is mapped to its own model,
 and the results are combined into a single submission.
 
-**Status:** early. All locales use one default recipe except New York and the US total, and nothing has been submitted to the CDC.
+**Status:** early. All states use the same default recipe, an average of a regression and decision trees; New York and the US total differ slightly; and nothing has been submitted to the CDC.
 
 ## How it fits together
 
@@ -42,9 +42,9 @@ commit shows it was made before the results were known. Saved forecasts are neve
 
 ## Refining a state
 
-Every state starts on the default recipe, `shared_start`. To improve one, for example Pennsylvania:
+Every state starts on the default recipe, `half_and_half`. To improve one, for example Pennsylvania:
 
-1. Compare recipes there: `python -m localeflu backtest --locales PA --recipes shared_start,admissions_er`
+1. Compare recipes there: `python -m localeflu backtest --locales PA --recipes half_and_half,shared_start`
 2. To try something new, add a recipe to `locales.toml`. If it needs a new input, add a clue in `clues.py`; if it needs a
    different method, add a model in `models/`.
 3. When a recipe wins convincingly, add a line under `[locales]` in `locales.toml`: `PA = "my_new_recipe"`
@@ -53,32 +53,36 @@ Other locales are not affected. Differences of a few percent, or over a single s
 
 ## The recipes
 
-Both main recipes are ridge regressions. They predict how much admissions will grow, from recent growth in admissions and in the
-share of ER visits that are for flu, how high each one is, national growth, and the time of year. They differ in who they learn from:
+All of them predict how much admissions will grow, from recent growth in admissions and in the share of ER visits that are
+for flu, how high each one is, national growth, and the time of year.
 
-- **`shared_start` (default):** first learns one set of weights from all states together. Each state starts from those and moves away
-  only as far as its own past supports; `pull` sets how hard that is. Its typical growth and forecast range still come from its own past.
-- **`admissions_er` (used for New York and the US total, and the default until December 21, 2026):** learns only from the locale's own past.
+- **`half_and_half` (default):** the average of `shared_start` and `trees`. Their mistakes partly cancel out.
+- **`shared_start`:** a ridge regression. It first learns one set of weights from all states together; each state starts from
+  those and moves away only as far as its own past supports (`pull`).
+- **`trees`:** decision trees (LightGBM) trained on all states together, then corrected with each state's own past. The range
+  around a forecast comes from the trees' misses on seasons they did not learn from.
+- **`admissions_er`:** a ridge regression that learns only from the locale's own past. Used for the US total, and as the
+  regression half for New York (`half_and_half_own_past`), which did worse with shared weights in all four seasons.
 
 Error (weighted interval score) relative to the official CDC baseline, where lower is better, for all locales except the US total:
 
 | | 2023-24 | 2024-25 | 2025-26 | 2026-27 to Dec 12 | All |
 |---|---|---|---|---|---|
-| `shared_start`, log scale | 0.65 | 0.60 | 0.56 | 0.50 | 0.59 |
-| `admissions_er`, log scale | 0.70 | 0.65 | 0.57 | 0.51 | 0.62 |
-| `shared_start`, patient counts | 0.69 | 0.64 | 0.69 | 0.62 | 0.66 |
-| `admissions_er`, patient counts | 0.68 | 0.69 | 0.66 | 0.59 | 0.67 |
+| Current setup, log scale | 0.69 | 0.57 | 0.52 | 0.48 | 0.58 |
+| Previous setup (Dec 21, regression only), log scale | 0.65 | 0.60 | 0.56 | 0.49 | 0.59 |
+| Current setup, patient counts | 0.72 | 0.56 | 0.58 | 0.59 | 0.60 |
+| Previous setup, patient counts | 0.69 | 0.64 | 0.68 | 0.62 | 0.66 |
 
-The log scale treats small and large states about equally; counts are dominated by the largest. `shared_start` helps small states most.
-It does worse than `admissions_er` in a few large ones, most clearly New York (0.58 against 0.51 on counts), which therefore keeps
-`admissions_er`. The table shows each recipe used for every state.
-
-The chosen recipes beat the baseline in all 53 locales over the four seasons combined.
+The log scale treats small and large states about equally; counts are dominated by the largest. The trees did poorly in the
+first season, when they had only about a year and a half of data to learn from. The current setup beats the baseline in all 53 locales.
 
 These are backtests, so expect live results to be somewhat worse:
 
-- The clues were developed on New York, and `pull` and the exceptions for New York and the US were chosen, after seeing results on these seasons.
+- The clues were developed on New York, and the recipes, `pull` and the exceptions for New York and the US were chosen, after
+  seeing results on these seasons. The trees' settings were fixed before testing and not tuned.
 - Admissions are as they were known at each deadline, but ER visits before December 2025 are later-corrected values.
+
+A backtest of every locale takes a few minutes, mostly for the trees.
 
 ## License
 

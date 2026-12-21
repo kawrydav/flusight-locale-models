@@ -27,6 +27,8 @@ def build_model(config: dict, entry):
     """entry: a recipe name, or {recipe = ..., setting = override, ...}."""
     entry = {"recipe": entry} if isinstance(entry, str) else dict(entry)
     settings = {**config["recipes"][entry.pop("recipe")], **entry}
+    if "average_of" in settings:   # a list of other recipes
+        settings["models"] = [build_model(config, e) for e in settings.pop("average_of")]
     return MODELS[settings.pop("model")](**settings)
 
 

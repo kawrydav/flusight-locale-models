@@ -22,6 +22,23 @@ clues = ["admissions_growth", "admissions_level", "national_growth", "season",
          "er_growth", "er_vs_admissions", "er_level"]
 pull = 300.0    # how strongly a state is held to the shared weights: near 0 = on its own, very high = same as all others
 
+# Decision trees trained on all states together, then adjusted to each state.
+[recipes.trees]
+model = "trees"
+clues = ["admissions_growth", "admissions_level", "national_growth", "season",
+         "er_growth", "er_vs_admissions", "er_level"]
+pull = 300.0    # how strongly a state is held to the trees' answer
+
+# Half regression, half trees.
+[recipes.half_and_half]
+model = "average"
+average_of = ["shared_start", "trees"]
+
+# The same, but the regression learns only from the locale's own past.
+[recipes.half_and_half_own_past]
+model = "average"
+average_of = ["admissions_er", "trees"]
+
 # --- Locales ---
 # All 53 locales use the default recipe, except those listed under [locales]. Examples:
 #   PA = "admissions_only"                              a different recipe
@@ -29,8 +46,8 @@ pull = 300.0    # how strongly a state is held to the shared weights: near 0 = o
 #   PR = false                                          left out of the submission
 
 [default]
-recipe = "shared_start"
+recipe = "half_and_half"
 
 [locales]
-NY = "admissions_er"    # did worse with shared weights in all four seasons, 2023-24 to 2026-27
+NY = "half_and_half_own_past"    # its regression did worse with shared weights in all four seasons, 2023-24 to 2026-27
 US = "admissions_er"    # the national total does not behave like one more state, so it learns only from its own past

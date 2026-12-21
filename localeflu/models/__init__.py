@@ -1,6 +1,8 @@
 """Available models. To add one, write a class with `forecast(snapshot, location, horizons)` returning an array of
 shape (horizons, 23 quantiles) in weekly admissions, and list it here."""
+from .average import Average
 from .ridge_growth import RidgeGrowth
 from .shared_start import SharedStart
+from .trees import TreeGrowth
 
-MODELS = {"ridge_growth": RidgeGrowth, "shared_start": SharedStart}
+MODELS = {"ridge_growth": RidgeGrowth, "shared_start": SharedStart, "trees": TreeGrowth, "average": Average}

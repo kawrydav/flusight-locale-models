@@ -10,7 +10,7 @@ from localeflu import data, weekly
 from localeflu.clues import CLUES, Context
 from localeflu.data import ADMISSIONS, ER, History
 from localeflu.locales import CODES
-from localeflu.models import MODELS
+from localeflu.models import MODELS, trees
 from localeflu.models.ridge_growth import ridge, weighted_quantiles
 from localeflu.scoring import LEVELS, wis
 from localeflu.submission import build, build_model, load_config, locale_models
@@ -100,6 +100,32 @@ def test_shared_weights_use_every_state_but_not_the_us_total():
     assert not np.allclose(a, b) and np.array_equal(a, c)
 
 
+def test_average_is_halfway_between_its_two_recipes():
+    s, c = many_states(), load_config()
+    a, b, both = (build_model(c, r).forecast(s, "50") for r in ("shared_start", "trees", "half_and_half"))
+    assert np.allclose(both, (a + b) / 2) and not np.allclose(a, b)
+
+
+def test_trees_measure_past_misses_on_weeks_they_did_not_see(monkeypatch):
+    s, checked = fake_history().snapshot(REF), []
+    for i in range(8):   # enough weeks in total for the trees to be used
+        s.admissions[f"{20 + i}"] = s.admissions["36"] * np.exp(np.random.default_rng(i).normal(0, .2, len(s.admissions)))
+
+    class FakeTrees:
+        def __init__(self, seen):
+            self.seen = seen
+
+        def predict(self, X):
+            checked.append(len(X))
+            assert not self.seen & {x.tobytes() for x in X}
+            return np.zeros(len(X))
+
+    monkeypatch.setattr(trees.lgb, "Dataset", lambda X, y, weight: {x.tobytes() for x in X})
+    monkeypatch.setattr(trees.lgb, "train", lambda settings, seen, rounds: FakeTrees(seen))
+    past = build_model(load_config(), "trees").train(s, 1)[1]
+    assert len(checked) == 3 and sum(checked) == sum(len(p) for p in past.values())
+
+
 def test_submission_format():
     only_ny = {**load_config(), "locales": {k: False for k in CODES if k != "NY"}}
     t = build(only_ny, fake_history().snapshot(REF))
@@ -113,9 +139,10 @@ def test_config_is_valid_and_errors_are_clear():
     assert set(locale_models({**c, "locales": {}})) == set(CODES)
     c["locales"] = {"PA": "admissions_only", "PR": False}
     m = locale_models(c)
-    assert "PR" not in m and len(m) == 52 and "er_growth" not in m["PA"].clues and "er_growth" in m["NY"].clues
+    assert "PR" not in m and len(m) == 52 and "er_growth" not in m["PA"].clues
+    assert [type(x).__name__ for x in m["NY"].models] == ["SharedStart", "TreeGrowth"]
     for r in c["recipes"].values():
-        assert r["model"] in MODELS and set(r["clues"]) <= set(CLUES)
+        assert r["model"] in MODELS and set(r.get("clues", [])) <= set(CLUES) and set(r.get("average_of", [])) <= set(c["recipes"])
     assert build_model(c, {"recipe": "admissions_er", "penalty": 2.0}).penalty == 2.0
     with pytest.raises(ValueError, match="Unknown clues"):
         build_model(c, {"recipe": "admissions_er", "clues": ["typo"]})

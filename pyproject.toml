@@ -9,7 +9,7 @@ description = "Flu hospital admission forecasts built from locale-specific model
 requires-python = ">=3.11"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
-dependencies = ["numpy>=1.26", "pandas>=2.1", "pyarrow>=14"]
+dependencies = ["numpy>=1.26", "pandas>=2.1", "pyarrow>=14", "lightgbm>=4.3"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
