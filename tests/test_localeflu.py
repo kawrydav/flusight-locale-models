@@ -54,8 +54,9 @@ def test_snapshot_uses_only_what_was_known():
         fake_history().snapshot("2026-01-09")
 
 
-def test_later_data_cannot_change_a_forecast():
-    m = build_model(load_config(), "admissions_er")
+@pytest.mark.parametrize("recipe", load_config()["recipes"])
+def test_later_data_cannot_change_a_forecast(recipe):
+    m = build_model(load_config(), recipe)
     a, b = (m.forecast(fake_history(k).snapshot(REF), "36") for k in (1.0, 5.0))
     assert np.array_equal(a, b)
 
@@ -68,6 +69,35 @@ def test_clue_growth_values_do_not_look_ahead(name):
     for full, short in zip(CLUES[name](c), CLUES[name](d), strict=True):
         diff = (full[:-1] - short)[2:]
         assert np.ptp(diff) < 1e-9
+
+
+def many_states():
+    """The made-up data, plus two states with their own ups and downs."""
+    s, rng = fake_history().snapshot(REF), np.random.default_rng(1)
+    for loc in ("50", "05"):
+        s.admissions[loc] = s.admissions["36"] * np.exp(rng.normal(0, .2, len(s.admissions)))
+        s.er[loc] = s.er["36"] * np.exp(rng.normal(0, .2, len(s.er)))
+    return s
+
+
+def test_pull_moves_a_state_between_its_own_and_the_shared_weights():
+    s, c = many_states(), load_config()
+    model = lambda pull: build_model(c, {"recipe": "shared_start", "pull": pull})
+    own, shared = build_model(c, "admissions_er"), model(300.0).shared_weights(s, 1)
+    weights = lambda m: m.fit(*m.past_weeks(*m.inputs(s, "50"), 1), s, 1)[1:]
+    distance = [np.linalg.norm(weights(model(p)) - shared) for p in (1.0, 30.0, 1000.0, 1e9)]
+    assert distance == sorted(distance, reverse=True) and distance[-1] < 1e-6
+    assert np.allclose(weights(model(1e-9)), weights(build_model(c, {"recipe": "admissions_er", "penalty": 1e-9})), atol=1e-4)
+    assert own.forecast(s, "50").shape == (4, 23)
+
+
+def test_shared_weights_use_every_state_but_not_the_us_total():
+    s, t, u = many_states(), many_states(), many_states()
+    t.admissions["05"] = t.admissions["05"].to_numpy()[::-1]
+    u.er["US"] = u.er["US"].to_numpy()[::-1]   # the US total's own ER visits
+    m = build_model(load_config(), "shared_start")
+    a, b, c = (m.shared_weights(x, 1) for x in (s, t, u))
+    assert not np.allclose(a, b) and np.array_equal(a, c)
 
 
 def test_submission_format():

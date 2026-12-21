@@ -37,21 +37,33 @@ class RidgeGrowth:
         if unknown:
             raise ValueError(f"Unknown clues: {sorted(unknown)}. Available: {sorted(CLUES)}")
 
-    def forecast(self, snap: Snapshot, location: str, horizons=(0, 1, 2, 3)) -> np.ndarray:
+    def inputs(self, snap: Snapshot, location: str) -> tuple[Context, np.ndarray, np.ndarray]:
+        """The locale's data, the clues (one row per week, first column all ones), and how much each week counts."""
         c = Context.build(snap, location)
         X = np.stack([np.ones(len(c.weeks))] + [col for name in self.clues for col in CLUES[name](c)], axis=1)
+        month = c.weeks.month.to_numpy()
+        return c, X, np.where((month >= 9) | (month <= 5), 1.0, self.summer_weight)
+
+    def past_weeks(self, c: Context, X: np.ndarray, w: np.ndarray, step: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Weeks to learn from: the clues, the growth over the following `step` weeks, and how much each week counts."""
+        y = c.admissions[step:] - c.admissions[:-step]
+        ok = np.isfinite(X[:-step]).all(axis=1) & np.isfinite(y)
+        return X[:-step][ok], y[ok], w[:-step][ok]
+
+    def fit(self, X: np.ndarray, y: np.ndarray, w: np.ndarray, snap: Snapshot, step: int) -> np.ndarray:
+        """One weight per column. Other models can override this."""
+        return ridge(X, y, w, self.penalty)
+
+    def forecast(self, snap: Snapshot, location: str, horizons=(0, 1, 2, 3)) -> np.ndarray:
+        c, X, w = self.inputs(snap, location)
         if not np.isfinite(X[-1]).all():
             raise ValueError(f"{location}: missing data in the latest weeks")
-        month = c.weeks.month.to_numpy()
-        w = np.where((month >= 9) | (month <= 5), 1.0, self.summer_weight)
         out = []
         for h in horizons:
             step = h + snap.weeks_to_reference
-            y = c.admissions[step:] - c.admissions[:-step]
-            ok = np.isfinite(X[:-step]).all(axis=1) & np.isfinite(y)
-            if ok.sum() < self.min_weeks:
-                raise ValueError(f"{location}: only {ok.sum()} past weeks to learn from")
-            Xt, yt, wt = X[:-step][ok], y[ok], w[:-step][ok]
-            b = ridge(Xt, yt, wt, self.penalty)
+            Xt, yt, wt = self.past_weeks(c, X, w, step)
+            if len(yt) < self.min_weeks:
+                raise ValueError(f"{location}: only {len(yt)} past weeks to learn from")
+            b = self.fit(Xt, yt, wt, snap, step)
             out.append(c.admissions[-1] + X[-1] @ b + weighted_quantiles(yt - Xt @ b, wt, LEVELS))
         return np.maximum(np.expm1(np.array(out)), 0)

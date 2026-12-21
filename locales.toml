@@ -15,6 +15,13 @@ model = "ridge_growth"
 clues = ["admissions_growth", "admissions_level", "national_growth", "season",
          "er_growth", "er_vs_admissions", "er_level"]
 
+# The same clues, but each state starts from weights learned on all states together, and adjusts them to its own past.
+[recipes.shared_start]
+model = "shared_start"
+clues = ["admissions_growth", "admissions_level", "national_growth", "season",
+         "er_growth", "er_vs_admissions", "er_level"]
+pull = 300.0    # how strongly a state is held to the shared weights: near 0 = on its own, very high = same as all others
+
 # --- Locales ---
 # All 53 locales use the default recipe, except those listed under [locales]. Examples:
 #   PA = "admissions_only"                              a different recipe
@@ -22,6 +29,8 @@ clues = ["admissions_growth", "admissions_level", "national_growth", "season",
 #   PR = false                                          left out of the submission
 
 [default]
-recipe = "admissions_er"
+recipe = "shared_start"
 
 [locales]
+NY = "admissions_er"    # did worse with shared weights in all four seasons, 2023-24 to 2026-27
+US = "admissions_er"    # the national total does not behave like one more state, so it learns only from its own past

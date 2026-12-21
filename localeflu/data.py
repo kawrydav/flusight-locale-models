@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -53,6 +53,7 @@ class Snapshot:
     admissions: pd.DataFrame
     er: pd.DataFrame               # share of ER visits that are for flu
     er_as_published: bool          # False: no old release exists, so later-corrected ER values were used
+    cache: dict = field(default_factory=dict, repr=False, compare=False)   # results that several locales' models share
 
     @property
     def weeks_to_reference(self) -> int:
