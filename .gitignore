@@ -1,0 +1,7 @@
+__pycache__/
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+# downloaded from the CDC hub, can be re-created with: python -m localeflu update
+data/

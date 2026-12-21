@@ -1,0 +1,84 @@
+"""Hub data, and what was known of it at each forecast deadline."""
+from __future__ import annotations
+
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+DATA = Path(__file__).resolve().parents[1] / "data"
+HUB = "https://raw.githubusercontent.com/cdcepi/FluSight-forecast-hub/main/"
+ADMISSIONS, ER = "wk inc flu hosp", "wk inc flu prop ed visits"
+WEEK = pd.Timedelta(weeks=1)
+
+
+def update(folder: Path = DATA) -> Path:
+    """Download the hub's data file, which holds every past release (about 4 MB)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    path, tmp = folder / "time-series.parquet", folder / "download.tmp"
+    urllib.request.urlretrieve(HUB + "target-data/time-series.parquet", tmp)
+    pd.read_parquet(tmp, columns=["as_of"])  # fails here, before replacing the old file, if the download is broken
+    tmp.replace(path)
+    return path
+
+
+@dataclass
+class Snapshot:
+    """The data known at one deadline. Tables have one row per week and one column per location code."""
+    reference_date: pd.Timestamp   # the Saturday after the Wednesday deadline
+    admissions: pd.DataFrame
+    er: pd.DataFrame               # share of ER visits that are for flu
+    er_as_published: bool          # False: no old release exists, so later-corrected ER values were used
+
+    @property
+    def weeks_to_reference(self) -> int:
+        return (self.reference_date - self.admissions.index[-1]).days // 7
+
+
+class History:
+    """All releases of the hub's data, with a lookup by forecast date."""
+
+    def __init__(self, table: pd.DataFrame):
+        t = table.assign(week=pd.to_datetime(table["target_end_date"]), as_of=pd.to_datetime(table["as_of"]))
+        self.admissions, self.er = self._releases(t, ADMISSIONS), self._releases(t, ER)
+
+    @classmethod
+    def load(cls, folder: Path = DATA) -> "History":
+        path = folder / "time-series.parquet"
+        if not path.exists():
+            raise SystemExit("No data yet. Run: python -m localeflu update")
+        return cls(pd.read_parquet(path))
+
+    @staticmethod
+    def _releases(t: pd.DataFrame, target: str) -> dict[pd.Timestamp, pd.DataFrame]:
+        t = t[t["target"] == target]
+        return {a: g.pivot_table(index="week", columns="location", values="observation").asfreq("7D")
+                for a, g in t.groupby("as_of")}
+
+    def truth(self) -> pd.DataFrame:
+        """Latest known admissions, used only for scoring."""
+        return self.admissions[max(self.admissions)]
+
+    def snapshot(self, reference_date) -> Snapshot:
+        ref = pd.Timestamp(reference_date)
+        if ref.weekday() != 5:
+            raise ValueError(f"{ref.date()} is not a Saturday")
+        deadline, last_week = ref - pd.Timedelta(days=3), ref - WEEK
+        known = [a for a, x in self.admissions.items() if a <= deadline and x.index[-1] <= last_week]
+        if not known:
+            raise ValueError(f"No admissions data was available for {ref.date()}")
+        adm = self.admissions[max(known)]
+        recent = [a for a in self.er if a <= deadline and (ref - a).days <= 12]
+        if recent:
+            er = self.er[max(recent)]
+        elif self.er:
+            er = self.er[max(self.er)].loc[:last_week]
+        else:
+            er = adm.iloc[:0]
+        return Snapshot(ref, adm, er, bool(recent))
+
+
+def log_counts(x):
+    return np.log(np.maximum(x, 0) + 1)

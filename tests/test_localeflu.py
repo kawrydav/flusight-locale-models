@@ -1,0 +1,82 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from localeflu.clues import CLUES, Context
+from localeflu.data import ADMISSIONS, ER, History
+from localeflu.locales import CODES
+from localeflu.models import MODELS
+from localeflu.models.ridge_growth import ridge, weighted_quantiles
+from localeflu.scoring import LEVELS, wis
+from localeflu.submission import build, build_model, load_config, locale_models
+
+REF = pd.Timestamp("2026-01-10")
+
+
+def fake_history(after=1.0):
+    """Two years of made-up data, released weekly. `after` scales everything released past the test deadline."""
+    weeks, rows = pd.date_range("2023-10-07", periods=130, freq="7D"), []
+    wave = 200 + 180 * np.cos(2 * np.pi * (np.arange(130) - 14) / 52) + np.random.default_rng(0).normal(0, 8, 130)
+    for i in range(110, 130):
+        as_of = weeks[i] + pd.Timedelta(days=4)
+        k = after if as_of > REF - pd.Timedelta(days=3) else 1.0
+        for loc, size in (("36", 1), ("US", 20)):
+            rows.append(pd.DataFrame({"as_of": as_of, "target": ADMISSIONS, "target_end_date": weeks[:i + 1], "location": loc, "observation": wave[:i + 1] * size * k}))
+            rows.append(pd.DataFrame({"as_of": as_of, "target": ER, "target_end_date": weeks[:i + 1], "location": loc, "observation": wave[:i + 1] / 1e4 * k}))
+    return History(pd.concat(rows))
+
+
+def test_one_clue_ridge_matches_hand_calculation():
+    x, y = np.array([10., 20, -10]), np.array([6., 9, -4])
+    X = np.c_[np.zeros(3), x]
+    assert ridge(X, y, np.ones(3), 0.0)[1] == pytest.approx(280 / 600)
+    assert ridge(X, y, np.ones(3), 100.0)[1] == pytest.approx(280 / 700)
+
+
+def test_wis_of_exact_forecast_is_zero_and_of_single_number_is_the_error():
+    assert wis(np.full(23, 900.), 900.) == 0
+    assert wis(np.full(23, 900.), 1000.) == pytest.approx(100)
+
+
+def test_quantiles_of_even_weights():
+    assert weighted_quantiles(np.arange(101.), np.ones(101), np.array([.5]))[0] == pytest.approx(50)
+
+
+def test_snapshot_uses_only_what_was_known():
+    s = fake_history().snapshot(REF)
+    assert s.admissions.index[-1] == REF - pd.Timedelta(days=7) and s.weeks_to_reference == 1 and s.er_as_published
+    with pytest.raises(ValueError):
+        fake_history().snapshot("2026-01-09")
+
+
+def test_later_data_cannot_change_a_forecast():
+    m = build_model(load_config(), "admissions_er")
+    a, b = (m.forecast(fake_history(k).snapshot(REF), "36") for k in (1.0, 5.0))
+    assert np.array_equal(a, b)
+
+
+@pytest.mark.parametrize("name", CLUES)
+def test_clue_growth_values_do_not_look_ahead(name):
+    """Dropping the newest week must not change earlier rows, apart from a constant shift in 'level' clues."""
+    c = Context.build(fake_history().snapshot(REF), "36")
+    d = Context(c.weeks[:-1], c.admissions[:-1], c.national[:-1], c.er[:-1])
+    for full, short in zip(CLUES[name](c), CLUES[name](d), strict=True):
+        diff = (full[:-1] - short)[2:]
+        assert np.ptp(diff) < 1e-9
+
+
+def test_submission_format():
+    t = build(load_config(), fake_history().snapshot(REF))
+    assert len(t) == 4 * 23 and set(t["location"]) == {"36"} and set(t["horizon"]) == {0, 1, 2, 3}
+    assert (pd.to_datetime(t["target_end_date"]) - REF).dt.days.eq(7 * t["horizon"]).all()
+
+
+def test_config_is_valid_and_errors_are_clear():
+    assert len(CODES) == 53 and len(LEVELS) == 23
+    c = load_config()
+    assert locale_models(c)
+    for r in c["recipes"].values():
+        assert r["model"] in MODELS and set(r["clues"]) <= set(CLUES)
+    assert build_model(c, {"recipe": "admissions_er", "penalty": 2.0}).penalty == 2.0
+    with pytest.raises(ValueError, match="Unknown clues"):
+        build_model(c, {"recipe": "admissions_er", "clues": ["typo"]})

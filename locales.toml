@@ -1,0 +1,22 @@
+# Which model forecasts which locale. This is the file to edit when adding a state.
+
+[submission]
+team = "kawrydav"          # placeholder: pick the real names before submitting to the CDC hub
+model = "LocaleMix"        # (each at most 15 characters, no hyphens)
+
+# --- Recipes: a model plus its settings, reusable by any number of locales ---
+
+[recipes.admissions_only]
+model = "ridge_growth"
+clues = ["admissions_growth", "admissions_level", "national_growth", "season"]
+
+[recipes.admissions_er]
+model = "ridge_growth"
+clues = ["admissions_growth", "admissions_level", "national_growth", "season",
+         "er_growth", "er_vs_admissions", "er_level"]
+
+# --- Locales: two-letter code = recipe. Locales not listed are left out of the submission ---
+# To override a setting for one locale:  CA = { recipe = "admissions_er", penalty = 2.0 }
+
+[locales]
+NY = "admissions_er"
