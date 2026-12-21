@@ -1,0 +1,75 @@
+"""The unattended weekly job: wait for the CDC's Wednesday data, check it, and save one forecast before the deadline.
+
+Meant to be run several times on Wednesday. Runs before the data is out do nothing; once a forecast is saved it is never changed.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import numpy as np
+import pandas as pd
+
+from .data import WEEK, History, Snapshot
+from .locales import CODES
+from .submission import ROOT, build, file_name, locale_models
+
+EASTERN = ZoneInfo("America/New_York")
+ALARM_HOUR = 20   # from 8 PM Eastern on Wednesday, still having no data counts as a failure (GitHub then sends an email)
+
+
+def not_ready(snap: Snapshot) -> str | None:
+    newest, needed = snap.admissions.index[-1], snap.reference_date - WEEK
+    if newest != needed:
+        return f"admissions for the week ending {needed.date()} are not out yet (newest: {newest.date()})"
+    if not snap.er_as_published or snap.er.index[-1] != needed:
+        return f"ER visits for the week ending {needed.date()} are not out yet"
+    return None
+
+
+def problems(config: dict, snap: Snapshot, table: pd.DataFrame) -> list[str]:
+    """Things worth a look, which should not stop the other locales' forecasts from being saved."""
+    out, adm, er = [], snap.admissions, snap.er
+    for name in locale_models(config):
+        loc = CODES[name]
+        rows = table[(table["location"] == loc) & (table["output_type_id"] == 0.5)]
+        if rows.empty:
+            out.append(f"{name}: no forecast")
+            continue
+        if loc in er and np.isnan(er[loc].iloc[-1]) and np.isfinite(er[loc].iloc[-2]):
+            out.append(f"{name}: the latest ER visits are missing")
+        last, first = adm[loc].iloc[-1], rows.sort_values("horizon")["value"].iloc[0]
+        if last >= 30 and not last / 3 <= first <= last * 3:
+            out.append(f"{name}: forecast of {first:.0f} is far from the latest count of {last:.0f}")
+    return out
+
+
+def run(config: dict, history: History, now: datetime | None = None, folder: Path = ROOT / "forecasts", practice: bool = False) -> int:
+    """Returns 0 if all is well (including 'nothing to do yet') and 1 if someone should look."""
+    now = (now or datetime.now(EASTERN)).astimezone(EASTERN)
+    saturday = now.date() + timedelta(days=(5 - now.weekday()) % 7)
+    if practice and not_ready(history.snapshot(saturday)):
+        saturday -= timedelta(days=7)
+    path = folder / file_name(config, saturday)
+    if path.exists():
+        print(f"{path.name} is already saved")
+        return 0
+    wednesday = saturday - timedelta(days=3)
+    if not practice and now >= datetime(wednesday.year, wednesday.month, wednesday.day, 23, tzinfo=EASTERN):
+        print(f"MISSED: the deadline for {saturday} has passed and no forecast was saved")
+        return 1
+    snap = history.snapshot(saturday)
+    reason = not_ready(snap)
+    if reason:
+        late = now.date() == wednesday and now.hour >= ALARM_HOUR
+        print(f"{'STILL WAITING' if late else 'Waiting'}: {reason}")
+        return int(late)
+    table = build(config, snap)
+    folder.mkdir(parents=True, exist_ok=True)
+    table.to_csv(path, index=False)
+    print(f"Saved {path.name}: {table['location'].nunique()} locales, {len(table)} rows")
+    found = problems(config, snap, table)
+    for p in found:
+        print("CHECK", p)
+    return int(bool(found))

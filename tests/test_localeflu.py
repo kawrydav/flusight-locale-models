@@ -1,11 +1,12 @@
 import io
 import urllib.error
+from datetime import datetime
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from localeflu import data
+from localeflu import data, weekly
 from localeflu.clues import CLUES, Context
 from localeflu.data import ADMISSIONS, ER, History
 from localeflu.locales import CODES
@@ -103,3 +104,28 @@ def test_download_retries_temporary_errors_but_not_missing_files(monkeypatch):
     monkeypatch.setattr(data.time, "sleep", lambda s: None)
     assert data.fetch("x") == b"ok"
     assert data.fetch("x") is None and not replies
+
+
+def test_weekly_job_waits_saves_once_and_raises_alarms(tmp_path):
+    config = {**load_config(), "locales": {k: False for k in CODES if k != "NY"}}
+    full = fake_history()
+    # what the hub looked like before Wednesday January 7's release
+    before = History.__new__(History)
+    before.admissions = {a: x for a, x in full.admissions.items() if a < pd.Timestamp("2026-01-07")}
+    before.er = {a: x for a, x in full.er.items() if a < pd.Timestamp("2026-01-07")}
+    at = lambda day, hour: datetime(2026, 1, day, hour, 30, tzinfo=weekly.EASTERN)
+    go = lambda h, now: weekly.run(config, h, now, tmp_path)
+    assert go(before, at(7, 14)) == 0 and not list(tmp_path.iterdir())   # afternoon: keep waiting
+    assert go(before, at(7, 21)) == 1 and not list(tmp_path.iterdir())   # evening: raise the alarm
+    assert go(full, at(7, 23)) == 1 and not list(tmp_path.iterdir())     # after the deadline: never save
+    assert go(full, at(7, 22)) == 0
+    saved, = tmp_path.iterdir()
+    assert saved.name.startswith("2026-01-10-")
+    text = saved.read_bytes()
+    assert go(fake_history(5.0), at(7, 22)) == 0 and saved.read_bytes() == text   # never changed afterwards
+
+
+def test_weekly_job_waits_for_er_visits_too():
+    h = fake_history()
+    h.er = {a: x.iloc[:-1] for a, x in h.er.items()}
+    assert "ER visits" in weekly.not_ready(h.snapshot(REF))

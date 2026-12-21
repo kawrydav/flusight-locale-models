@@ -19,6 +19,10 @@ def load_config(path: Path = ROOT / "locales.toml") -> dict:
     return tomllib.loads(path.read_text(encoding="utf-8"))
 
 
+def file_name(config: dict, reference_date) -> str:
+    return f"{reference_date}-{config['submission']['team']}-{config['submission']['model']}.csv"
+
+
 def build_model(config: dict, entry):
     """entry: a recipe name, or {recipe = ..., setting = override, ...}."""
     entry = {"recipe": entry} if isinstance(entry, str) else dict(entry)

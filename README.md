@@ -34,6 +34,12 @@ Needs Python 3.11 or newer.
 
 The CDC publishes new data on Wednesday, and forecasts are due that night (11 PM Eastern).
 
+## Weekly forecasts
+
+Every Wednesday from October to May, GitHub runs `python -m localeflu weekly` a few times (see `.github/workflows/weekly.yml`).
+Once the CDC's new data is out, it saves a forecast to `forecasts/`, before the 11 PM Eastern deadline. The date of the
+commit shows it was made before the results were known. Saved forecasts are never changed.
+
 ## Refining a state
 
 Every locale starts on the default recipe, `admissions_er`. To improve one, for example Pennsylvania:

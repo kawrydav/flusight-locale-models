@@ -1,12 +1,13 @@
 """python -m localeflu update | forecast [--date YYYY-MM-DD] | backtest [--locales NY,CA] [--recipes NAME,NAME]"""
 import argparse
 from datetime import date, timedelta
+from pathlib import Path
 
 import pandas as pd
 
-from . import backtest, data
+from . import backtest, data, weekly
 from .locales import CODES
-from .submission import ROOT, build, build_model, load_config, locale_models
+from .submission import ROOT, build, build_model, file_name, load_config, locale_models
 
 
 def main():
@@ -19,11 +20,18 @@ def main():
     b = sub.add_parser("backtest", help="score the models on past seasons against the CDC baseline")
     b.add_argument("--locales", help="comma-separated codes (default: all)")
     b.add_argument("--recipes", help="recipes to compare side by side (default: each locale's own, from locales.toml)")
+    w = sub.add_parser("weekly", help="unattended job: update, check, and save this week's forecast if the data is out")
+    w.add_argument("--practice", metavar="FOLDER", help="rehearse with the latest available week, saving to this folder")
     a = p.parse_args()
     if a.cmd == "update":
         print("saved", data.update())
         return
+    if a.cmd == "weekly":
+        data.update()
     config, history = load_config(), data.History.load()
+    if a.cmd == "weekly":
+        folder = {"folder": Path(a.practice), "practice": True} if a.practice else {}
+        raise SystemExit(weekly.run(config, history, **folder))
     if a.cmd == "forecast":
         today = date.today()
         snap = history.snapshot(a.date or today + timedelta(days=(5 - today.weekday()) % 7))
@@ -32,8 +40,8 @@ def main():
                              "needed. It normally appears on Wednesday: run 'update' again, or use --allow-old-data.")
         if len(snap.er) == 0 or snap.er.index[-1] != snap.admissions.index[-1]:
             print("WARNING: ER visit data does not cover the latest admissions week")
-        table, s = build(config, snap), config["submission"]
-        path = ROOT / "forecasts" / f"{snap.reference_date.date()}-{s['team']}-{s['model']}.csv"
+        table = build(config, snap)
+        path = ROOT / "forecasts" / file_name(config, snap.reference_date.date())
         path.parent.mkdir(exist_ok=True)
         table.to_csv(path, index=False)
         print("wrote", path)

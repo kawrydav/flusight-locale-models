@@ -1,0 +1,55 @@
+name: Weekly forecast
+
+on:
+  schedule:   # UTC. Several tries on Wednesday, all before the 11 PM Eastern deadline in winter
+    - cron: "41 19 * 1-5,10-12 3"   #  2:41 PM Eastern (winter time)
+    - cron: "41 21 * 1-5,10-12 3"   #  4:41 PM
+    - cron: "41 23 * 1-5,10-12 3"   #  6:41 PM
+    - cron: "41 1 * 1-5,10-12 4"    #  8:41 PM
+    - cron: "11 3 * 1-5,10-12 4"    # 10:11 PM
+  workflow_dispatch:   # the "Run workflow" button
+  push:                # every code change: tests and a practice run, nothing is saved
+    branches: [main]
+    paths: ["localeflu/**", "tests/**", "locales.toml", "pyproject.toml", ".github/workflows/weekly.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: weekly-${{ github.event_name == 'push' }}
+
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+
+      - name: Practice run
+        if: github.event_name == 'push'
+        run: |
+          python -m localeflu weekly --practice practice
+          # check that this job is allowed to save to the repo, using a temporary branch
+          git push origin HEAD:refs/heads/practice-run
+          git push origin --delete practice-run
+
+      - name: Make the forecast
+        if: github.event_name != 'push'
+        run: python -m localeflu weekly
+
+      - name: Save it
+        if: always() && github.event_name != 'push'
+        run: |
+          mkdir -p forecasts
+          git add forecasts
+          if git diff --cached --quiet; then echo "Nothing new to save"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Forecast made $(date -u '+%Y-%m-%d %H:%M UTC')"
+          git pull --rebase origin main
+          git push origin HEAD:main
