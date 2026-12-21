@@ -13,6 +13,8 @@ import pandas as pd
 
 from .data import WEEK, History, Snapshot
 from .locales import CODES
+
+CODES_TO_NAME = {v: k for k, v in CODES.items()}
 from .submission import ROOT, build, correction, file_name, locale_models
 
 EASTERN = ZoneInfo("America/New_York")
@@ -31,6 +33,11 @@ def not_ready(snap: Snapshot) -> str | None:
 def problems(config: dict, snap: Snapshot, table: pd.DataFrame) -> list[str]:
     """Things worth a look, which should not stop the other locales' forecasts from being saved."""
     out, adm, er = [], snap.admissions, snap.er
+    models = [m for x in locale_models(config).values() for m in getattr(x, "models", [x])]
+    lacking = [CODES_TO_NAME[loc] for loc in adm.columns if loc != "US"
+               and any(getattr(m, "weather", False) and not m.weather_ready(snap, loc) for m in models)]
+    if lacking:
+        out.append(f"no weather for the latest week in {len(lacking)} places ({', '.join(lacking[:5])}...); their trees left it out")
     for name in locale_models(config):
         loc = CODES[name]
         rows = table[(table["location"] == loc) & (table["output_type_id"] == 0.5)]

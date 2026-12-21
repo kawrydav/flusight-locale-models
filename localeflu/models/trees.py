@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import lightgbm as lgb
 import numpy as np
 
+from .. import weather
 from ..data import Snapshot
 from ..locales import CODES
 from ..scoring import LEVELS
@@ -26,10 +27,21 @@ ROUNDS = 120
 class TreeGrowth(RidgeGrowth):
     pull: float = 300.0   # how strongly a state is held to the trees' answer
     groups: int = 3       # past seasons are split into this many groups; each is predicted by trees trained on the others
+    weather: bool = False   # also give the trees weather clues (weather.py)
 
-    def train(self, snap: Snapshot, step: int):
+    def features(self, snap: Snapshot, location: str, weeks, X: np.ndarray, step: int, use_weather: bool) -> np.ndarray:
+        """What the trees see: the clues, without the column of ones, and maybe the weather."""
+        return np.c_[X[:, 1:], weather.clues(snap.weather, location, weeks, step)] if use_weather else X[:, 1:]
+
+    def weather_ready(self, snap: Snapshot, location: str) -> bool:
+        if not self.weather or snap.weather is None:
+            return False
+        last = snap.admissions.index[-1:]
+        return bool(np.isfinite(weather.clues(snap.weather, location, last, 1)[:, :3]).all())
+
+    def train(self, snap: Snapshot, step: int, use_weather: bool = False):
         """Trees for `step` weeks ahead, and their predictions for each state's past weeks. Worked out once per deadline."""
-        key = ("trees", tuple(self.clues), self.summer_weight, self.min_weeks, self.groups, step)
+        key = ("trees", tuple(self.clues), self.summer_weight, self.min_weeks, self.groups, step, use_weather)
         if key not in snap.cache:
             past = {}
             for name, location in CODES.items():
@@ -41,15 +53,16 @@ class TreeGrowth(RidgeGrowth):
                     continue
                 known = np.isfinite(X[:-step]).all(axis=1) & np.isfinite(c.admissions[step:] - c.admissions[:-step])
                 weeks = c.weeks[:-step][known]
-                past[location] = (*rows, (weeks.year - (weeks.month < 8)).to_numpy())
+                F = self.features(snap, location, c.weeks, X, step, use_weather)[:-step][known]
+                past[location] = (*rows, (weeks.year - (weeks.month < 8)).to_numpy(), F)
             if not past:
                 raise ValueError("no state has enough past weeks to train trees")
-            X, y, w, season = (np.concatenate(p) for p in zip(*past.values()))
-            fit = lambda use: lgb.train(SETTINGS, lgb.Dataset(X[use, 1:], y[use], weight=w[use]), ROUNDS)
+            X, y, w, season, F = (np.concatenate(p) for p in zip(*past.values()))
+            fit = lambda use: lgb.train(SETTINGS, lgb.Dataset(F[use], y[use], weight=w[use]), ROUNDS)
             unseen, group = np.zeros(len(y)), season % self.groups
             for g in np.unique(group):
                 others = group != g
-                unseen[~others] = fit(others).predict(X[~others, 1:]) if others.sum() > 500 else np.average(y, weights=w)
+                unseen[~others] = fit(others).predict(F[~others]) if others.sum() > 500 else np.average(y, weights=w)
             ends = np.cumsum([len(p[1]) for p in past.values()])[:-1]
             snap.cache[key] = fit(np.ones(len(y), bool)), dict(zip(past, np.split(unseen, ends)))
         return snap.cache[key]
@@ -60,15 +73,16 @@ class TreeGrowth(RidgeGrowth):
         c, X, w = self.inputs(snap, location)
         if not np.isfinite(X[-1]).all():
             raise ValueError(f"{location}: missing data in the latest weeks")
-        out = []
+        out, use_weather = [], self.weather_ready(snap, location)   # without this week's weather: the trees without weather
         for h in horizons:
             step = h + snap.weeks_to_reference
-            trees, unseen = self.train(snap, step)
+            trees, unseen = self.train(snap, step, use_weather)
             if location not in unseen:
                 raise ValueError(f"{location}: too few past weeks to learn from")
             Xt, yt, wt = self.past_weeks(c, X, w, step)
             miss = yt - unseen[location]
             own = ridge(Xt, miss, wt, self.pull)
-            center = c.admissions[-1] + trees.predict(X[-1:, 1:])[0] + X[-1] @ own
+            now = self.features(snap, location, c.weeks[-1:], X[-1:], step, use_weather)
+            center = c.admissions[-1] + trees.predict(now)[0] + X[-1] @ own
             out.append(center + weighted_quantiles(miss - Xt @ own, wt, LEVELS))
         return np.maximum(np.expm1(np.array(out)), 0)

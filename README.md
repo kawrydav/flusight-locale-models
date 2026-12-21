@@ -60,7 +60,12 @@ for flu, how high each one is, national growth, and the time of year.
 - **`shared_start`:** a ridge regression. It first learns one set of weights from all states together; each state starts from
   those and moves away only as far as its own past supports (`pull`).
 - **`trees`:** decision trees (LightGBM) trained on all states together, then corrected with each state's own past. The range
-  around a forecast comes from the trees' misses on seasons they did not learn from.
+  around a forecast comes from the trees' misses on seasons they did not learn from. The trees also see the weather
+  (`localeflu/weather.py`): how warm and humid the past week was at the state's center of population compared with normal,
+  and how humid the target week normally is, from NASA POWER. A state whose latest week of weather is missing gets the
+  trees without weather. Adding weather lowered error by 0.5% (log) and 0.7% (counts) on 2023-26, where it was chosen,
+  and by 1.2% and 2.6% on this season to December 19, which was held back to check it. Holidays and regional growth were
+  tried the same way and did not help.
 - **`admissions_er`:** a ridge regression that learns only from the locale's own past. Used for the US total, and as the
   regression half for New York (`half_and_half_own_past`), which did worse with shared weights in all four seasons.
 

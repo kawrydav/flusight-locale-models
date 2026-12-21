@@ -9,6 +9,7 @@ import pytest
 from localeflu import data, weekly
 from localeflu.clues import CLUES, Context
 from localeflu.data import ADMISSIONS, ER, History
+from localeflu import weather
 from localeflu.corrections import NewestWeek
 from localeflu.locales import CODES
 from localeflu.models import MODELS, trees
@@ -206,11 +207,13 @@ def test_download_retries_temporary_errors_but_not_missing_files(monkeypatch):
 
 def test_weekly_job_waits_saves_once_and_raises_alarms(tmp_path):
     config = {**load_config(), "locales": {k: False for k in CODES if k != "NY"}}
+    config["recipes"] = {**config["recipes"], "trees": {**config["recipes"]["trees"], "weather": False}}   # made-up data has none
     full = fake_history()
     # what the hub looked like before Wednesday January 7's release
     before = History.__new__(History)
     before.admissions = {a: x for a, x in full.admissions.items() if a < pd.Timestamp("2026-01-07")}
     before.er = {a: x for a, x in full.er.items() if a < pd.Timestamp("2026-01-07")}
+    before.weather = None
     at = lambda day, hour: datetime(2026, 1, day, hour, 30, tzinfo=weekly.EASTERN)
     go = lambda h, now: weekly.run(config, h, now, tmp_path)
     assert go(before, at(7, 14)) == 0 and not list(tmp_path.iterdir())   # afternoon: keep waiting
@@ -221,6 +224,40 @@ def test_weekly_job_waits_saves_once_and_raises_alarms(tmp_path):
     assert saved.name.startswith("2026-01-10-")
     text = saved.read_bytes()
     assert go(fake_history(5.0), at(7, 22)) == 0 and saved.read_bytes() == text   # never changed afterwards
+
+
+def fake_weather(snap, missing_last=False):
+    days = pd.date_range(snap.admissions.index[0] - pd.Timedelta(days=7), snap.admissions.index[-1], freq="D")
+    rng = np.random.default_rng(2)
+    daily = pd.concat(pd.DataFrame({"date": days, "location": loc, "T2M": rng.normal(10, 8, len(days)), "QV2M": rng.gamma(4, 1.5, len(days))})
+                      for loc in snap.admissions.columns if loc != "US")
+    if missing_last:
+        daily.loc[daily["date"] == days[-1], ["T2M", "QV2M"]] = np.nan
+    t = weather.normals()
+    return weather.weekly(daily) | {"normals": {k: pd.concat([v] + [v[["50"]].rename(columns={"50": c}) for c in ("36", "05") if c not in v], axis=1) for k, v in t.items()}}
+
+
+def test_trees_use_weather_when_present_and_fall_back_without_it():
+    s, c = many_states(), load_config()
+    with_w, without = build_model(c, "trees"), build_model(c, {"recipe": "trees", "weather": False})
+    assert np.allclose(with_w.forecast(s, "50"), without.forecast(s, "50"))   # no weather at all
+    s.weather = fake_weather(s)
+    assert with_w.weather_ready(s, "50") and not np.allclose(with_w.forecast(s, "50"), without.forecast(s, "50"))
+    s2 = many_states()
+    s2.weather = fake_weather(s2, missing_last=True)
+    assert not with_w.weather_ready(s2, "50") and np.allclose(with_w.forecast(s2, "50"), without.forecast(s2, "50"))
+
+
+def test_weather_clues_use_only_the_past_week_and_normals():
+    s = many_states()
+    s.weather = fake_weather(s)
+    weeks = s.admissions.index[-10:]
+    a = weather.clues(s.weather, "50", weeks, 2)
+    later = {k: (v.copy() if k == "normals" else v.copy()) for k, v in s.weather.items()}
+    for k in ("T2M", "QV2M"):
+        later[k].loc[weeks[-3] + pd.Timedelta(days=1):, "50"] += 5
+    b = weather.clues(later, "50", weeks, 2)
+    assert np.allclose(a[:-2], b[:-2]) and not np.allclose(a[-1, :3], b[-1, :3]) and np.allclose(a[:, 3], b[:, 3])
 
 
 def test_weekly_job_waits_for_er_visits_too():

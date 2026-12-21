@@ -10,6 +10,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from . import weather
+
 DATA = Path(__file__).resolve().parents[1] / "data"
 HUB = "https://raw.githubusercontent.com/cdcepi/FluSight-forecast-hub/main/"
 ADMISSIONS, ER = "wk inc flu hosp", "wk inc flu prop ed visits"
@@ -43,6 +45,10 @@ def update(folder: Path = DATA) -> Path:
     tmp.write_bytes(content)
     pd.read_parquet(tmp, columns=["as_of"])  # fails here, before replacing the old file, if the download is broken
     tmp.replace(path)
+    try:
+        weather.update(folder)
+    except Exception as e:   # the forecast can go ahead without it; the trees then leave weather out
+        print(f"WARNING: weather download failed: {e}")
     return path
 
 
@@ -55,6 +61,7 @@ class Snapshot:
     er_as_published: bool          # False: no old release exists, so later-corrected ER values were used
     cache: dict = field(default_factory=dict, repr=False, compare=False)   # results that several locales' models share
     revisions: pd.DataFrame | None = None   # if the newest week was corrected: how, per location (see corrections.py)
+    weather: dict | None = None   # see weather.py
 
     @property
     def weeks_to_reference(self) -> int:
@@ -64,16 +71,18 @@ class Snapshot:
 class History:
     """All releases of the hub's data, with a lookup by forecast date."""
 
-    def __init__(self, table: pd.DataFrame):
+    def __init__(self, table: pd.DataFrame, daily_weather: pd.DataFrame | None = None):
         t = table.assign(week=pd.to_datetime(table["target_end_date"]), as_of=pd.to_datetime(table["as_of"]))
         self.admissions, self.er = self._releases(t, ADMISSIONS), self._releases(t, ER)
+        self.weather = weather.weekly(daily_weather) | {"normals": weather.normals()} if daily_weather is not None else None
 
     @classmethod
     def load(cls, folder: Path = DATA) -> "History":
         path = folder / "time-series.parquet"
         if not path.exists():
             raise SystemExit("No data yet. Run: python -m localeflu update")
-        return cls(pd.read_parquet(path))
+        w = folder / "weather.parquet"
+        return cls(pd.read_parquet(path), pd.read_parquet(w) if w.exists() else None)
 
     @staticmethod
     def _releases(t: pd.DataFrame, target: str) -> dict[pd.Timestamp, pd.DataFrame]:
@@ -112,11 +121,12 @@ class History:
             er = self.er[max(self.er)].loc[:last_week]
         else:
             er = adm.iloc[:0]
+        w = None if self.weather is None else {k: v if k == "normals" else v.loc[:deadline] for k, v in self.weather.items()}
         if correction is None:
-            return Snapshot(ref, adm, er, bool(recent))
+            return Snapshot(ref, adm, er, bool(recent), weather=w)
         first, released = self.first_releases()
         table = correction.table(first, released, adm, deadline)
-        return Snapshot(ref, correction.apply(adm, table), er, bool(recent), revisions=table)
+        return Snapshot(ref, correction.apply(adm, table), er, bool(recent), revisions=table, weather=w)
 
 
 def log_counts(x):
