@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,6 +7,8 @@ name = "localeflu"
 version = "0.1.0"
 description = "Flu hospital admission forecasts built from locale-specific models"
 requires-python = ">=3.11"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 dependencies = ["numpy>=1.26", "pandas>=2.1", "pyarrow>=14"]
 
 [project.optional-dependencies]

@@ -63,3 +63,11 @@ These are backtests, so expect live results to be somewhat worse:
 
 - The recipe was developed on New York, after seeing its results on these seasons.
 - Admissions are as they were known at each deadline, but ER visits before December 2025 are later-corrected values.
+
+## License
+
+Copyright (C) 2026 kawrydav
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License
+as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+It comes with no warranty. See [LICENSE](LICENSE) for the full terms.
