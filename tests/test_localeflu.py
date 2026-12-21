@@ -9,6 +9,7 @@ import pytest
 from localeflu import data, weekly
 from localeflu.clues import CLUES, Context
 from localeflu.data import ADMISSIONS, ER, History
+from localeflu.corrections import NewestWeek
 from localeflu.locales import CODES
 from localeflu.models import MODELS, trees
 from localeflu.models.ridge_growth import ridge, weighted_quantiles
@@ -124,6 +125,46 @@ def test_trees_measure_past_misses_on_weeks_they_did_not_see(monkeypatch):
     monkeypatch.setattr(trees.lgb, "train", lambda settings, seen, rounds: FakeTrees(seen))
     past = build_model(load_config(), "trees").train(s, 1)[1]
     assert len(checked) == 3 and sum(checked) == sum(len(p) for p in past.values())
+
+
+def revision_data(states, noise=.02):
+    """Six months of made-up first releases. 'own' maps a location to its typical revision; others revise by 5%."""
+    weeks = pd.date_range("2025-01-04", periods=30, freq="7D")
+    rng = np.random.default_rng(0)
+    final = pd.DataFrame(np.exp(rng.normal(5, .3, (30, len(states)))), index=weeks, columns=list(states))
+    first = np.expm1(np.log1p(final) - pd.Series(states) - rng.normal(0, noise, final.shape))
+    return first, pd.DataFrame(weeks.values[:, None].repeat(len(states), 1), index=weeks, columns=list(states)), final
+
+
+def test_correction_uses_a_state_s_own_revision_only_when_it_is_clear():
+    states = {**{f"{i:02d}": .05 for i in range(10, 22)}, "05": .30, "US": .05}
+    first, released, now = revision_data(states, noise=.1)
+    t = NewestWeek(cutoff=3.0).table(first, released, now, now.index[-1])
+    assert t.loc["05", "source"] == "own" and t.loc["05", "revision"] == pytest.approx(.30, abs=.06)
+    assert (t.drop(["05", "US"])["source"] == "all states").all()
+    assert t.loc["10", "revision"] == pytest.approx(t.loc["11", "revision"])
+    few = NewestWeek(cutoff=3.0, min_weeks=100).table(first, released, now, now.index[-1])
+    assert (few["source"] == "all states").all()
+
+
+def test_correction_ignores_releases_after_the_deadline_and_raises_only_the_newest_week():
+    first, released, now = revision_data({"01": .1, "02": .1})
+    late = released.copy()
+    late.iloc[:-8] = now.index[-1] + pd.Timedelta(days=1)
+    m = NewestWeek()
+    assert m.table(first, late, now, now.index[-1])["weeks"].max() < m.table(first, released, now, now.index[-1])["weeks"].max()
+    out = m.apply(now, m.table(first, released, now, now.index[-1]))
+    assert out.iloc[:-1].equals(now.iloc[:-1]) and (out.iloc[-1] > now.iloc[-1]).all()
+
+
+def test_history_finds_each_week_s_first_release():
+    h = fake_history(1.0)
+    first, released = h.first_releases()
+    week = pd.Timestamp("2025-12-06")
+    assert released.loc[week, "36"] == week + pd.Timedelta(days=4)
+    assert first.loc[week, "36"] == h.admissions[week + pd.Timedelta(days=4)].loc[week, "36"]
+    s = h.snapshot(REF, NewestWeek())
+    assert s.revisions is not None and h.snapshot(REF).revisions is None
 
 
 def test_submission_format():

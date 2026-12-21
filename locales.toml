@@ -4,6 +4,15 @@
 team = "kawrydav"          # placeholder: pick the real names before submitting to the CDC hub
 model = "LocaleMix"        # (each at most 15 characters, no hyphens)
 
+# --- The newest week ---
+# The CDC's first number for a week is usually revised up later. Estimate its final value before forecasting (see corrections.py).
+# A state uses its own typical revision only if it has differed from the all-state one by at least `cutoff` standard errors
+# over at least `min_weeks` settled weeks; otherwise it uses the all-state one. Rechecked every week.
+[correction]
+newest_week = true
+cutoff = 3.0
+min_weeks = 20
+
 # --- Recipes: a model plus its settings, reusable by any number of locales ---
 
 [recipes.admissions_only]

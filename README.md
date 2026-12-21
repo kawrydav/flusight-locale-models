@@ -84,6 +84,19 @@ These are backtests, so expect live results to be somewhat worse:
 
 A backtest of every locale takes a few minutes, mostly for the trees.
 
+## The newest week
+
+The CDC's first number for a week is often revised later, usually upward (since fall 2024 by a median of about 7%, mostly
+within one or two weeks). Before forecasting, the newest week is raised to an estimate of its final value
+(`localeflu/corrections.py`, settings under `[correction]` in `locales.toml`):
+
+- Each week, every location's typical revision is measured on older, settled weeks, using only releases published by the deadline.
+- A location uses its own typical revision if it has at least 20 settled weeks and differs from the all-state revision by at
+  least 3 standard errors (`cutoff`); otherwise it uses the all-state revision. This is rechecked every week.
+
+In backtests, this lowered error by about 2% on the log scale and 0.6% on patient counts (4% one week ahead), and helped in 51 of
+53 locales. The cutoff was picked after comparing a few on these same weeks; 2 and 3 scored almost the same.
+
 ## License
 
 Copyright (C) 2026 kawrydav

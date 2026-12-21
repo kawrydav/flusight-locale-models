@@ -29,8 +29,8 @@ def baseline(date: pd.Timestamp, folder: Path = DATA / "baseline") -> pd.DataFra
         index=["location", "horizon"], columns="level", values="value").reindex(columns=LEVELS)
 
 
-def run(models: dict[str, object], history: History, start="2023-10-07") -> pd.DataFrame:
-    """models: hub location code -> model. Returns one row per forecast, with our WIS and the baseline's."""
+def run(models: dict[str, object], history: History, start="2023-10-07", correction=None) -> pd.DataFrame:
+    """models: hub location code -> model; correction: see corrections.py. Returns one row per forecast, with our WIS and the baseline's."""
     truth = history.truth()
     dates = [d for d in pd.date_range(start, truth.index[-1], freq="W-SAT") if d.month >= 9 or d.month <= 6]
     with ThreadPoolExecutor(8) as ex:
@@ -39,7 +39,7 @@ def run(models: dict[str, object], history: History, start="2023-10-07") -> pd.D
     for d in dates:
         if base[d] is None:
             continue
-        snap = history.snapshot(d)
+        snap = history.snapshot(d, correction)
         for loc, model in models.items():
             try:
                 q = model.forecast(snap, loc, HORIZONS)

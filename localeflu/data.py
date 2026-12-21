@@ -54,6 +54,7 @@ class Snapshot:
     er: pd.DataFrame               # share of ER visits that are for flu
     er_as_published: bool          # False: no old release exists, so later-corrected ER values were used
     cache: dict = field(default_factory=dict, repr=False, compare=False)   # results that several locales' models share
+    revisions: pd.DataFrame | None = None   # if the newest week was corrected: how, per location (see corrections.py)
 
     @property
     def weeks_to_reference(self) -> int:
@@ -84,7 +85,18 @@ class History:
         """Latest known admissions, used only for scoring."""
         return self.admissions[max(self.admissions)]
 
-    def snapshot(self, reference_date) -> Snapshot:
+    def first_releases(self) -> tuple[pd.DataFrame, pd.DataFrame]:
+        """The first published number for each week and location, and when it was published."""
+        if not hasattr(self, "_first"):
+            newest = [t.iloc[-6:].stack().rename("value").reset_index().assign(released=a)   # a week first appears among the newest few
+                      for a, t in sorted(self.admissions.items())]
+            first = pd.concat(newest).drop_duplicates(["week", "location"])   # earliest release, missing values already dropped
+            self._first = (first.pivot(index="week", columns="location", values="value"),
+                           first.pivot(index="week", columns="location", values="released"))
+        return self._first
+
+    def snapshot(self, reference_date, correction=None) -> Snapshot:
+        """correction: a corrections.NewestWeek, to replace the newest week's numbers with estimates of their final values."""
         ref = pd.Timestamp(reference_date)
         if ref.weekday() != 5:
             raise ValueError(f"{ref.date()} is not a Saturday")
@@ -100,7 +112,11 @@ class History:
             er = self.er[max(self.er)].loc[:last_week]
         else:
             er = adm.iloc[:0]
-        return Snapshot(ref, adm, er, bool(recent))
+        if correction is None:
+            return Snapshot(ref, adm, er, bool(recent))
+        first, released = self.first_releases()
+        table = correction.table(first, released, adm, deadline)
+        return Snapshot(ref, correction.apply(adm, table), er, bool(recent), revisions=table)
 
 
 def log_counts(x):

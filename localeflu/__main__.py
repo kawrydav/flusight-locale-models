@@ -7,7 +7,7 @@ import pandas as pd
 
 from . import backtest, data, weekly
 from .locales import CODES
-from .submission import ROOT, build, build_model, file_name, load_config, locale_models
+from .submission import ROOT, build, build_model, correction, file_name, load_config, locale_models
 
 
 def main():
@@ -34,7 +34,7 @@ def main():
         raise SystemExit(weekly.run(config, history, **folder))
     if a.cmd == "forecast":
         today = date.today()
-        snap = history.snapshot(a.date or today + timedelta(days=(5 - today.weekday()) % 7))
+        snap = history.snapshot(a.date or today + timedelta(days=(5 - today.weekday()) % 7), correction(config))
         if snap.weeks_to_reference > 1 and not a.allow_old_data:
             raise SystemExit(f"Newest data is for the week ending {snap.admissions.index[-1].date()}, but last week's is "
                              "needed. It normally appears on Wednesday: run 'update' again, or use --allow-old-data.")
@@ -58,7 +58,7 @@ def main():
         runs = {"locales.toml": {n: chosen[n] for n in names if n in chosen}}
     tables = {}
     for label, models in runs.items():
-        t = backtest.summary(backtest.run({CODES[n]: m for n, m in models.items()}, history))
+        t = backtest.summary(backtest.run({CODES[n]: m for n, m in models.items()}, history, correction=correction(config)))
         tables[label] = t.rename(index={v: k for k, v in CODES.items()}).loc[list(models)]
     result = pd.concat(tables, names=["recipe"]).swaplevel() if len(tables) > 1 else tables[label]
     result = result.sort_index(level=0, sort_remaining=False) if len(tables) > 1 else result

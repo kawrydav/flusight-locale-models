@@ -13,7 +13,7 @@ import pandas as pd
 
 from .data import WEEK, History, Snapshot
 from .locales import CODES
-from .submission import ROOT, build, file_name, locale_models
+from .submission import ROOT, build, correction, file_name, locale_models
 
 EASTERN = ZoneInfo("America/New_York")
 ALARM_HOUR = 20   # from 8 PM Eastern on Wednesday, still having no data counts as a failure (GitHub then sends an email)
@@ -39,7 +39,7 @@ def problems(config: dict, snap: Snapshot, table: pd.DataFrame) -> list[str]:
             continue
         if loc in er and np.isnan(er[loc].iloc[-1]) and np.isfinite(er[loc].iloc[-2]):
             out.append(f"{name}: the latest ER visits are missing")
-        last, first = adm[loc].iloc[-1], rows.sort_values("horizon")["value"].iloc[0]
+        last, first = adm[loc].iloc[-1], rows.sort_values("horizon")["value"].iloc[0]   # newest week, as corrected
         if last >= 30 and not last / 3 <= first <= last * 3:
             out.append(f"{name}: forecast of {first:.0f} is far from the latest count of {last:.0f}")
     return out
@@ -59,7 +59,7 @@ def run(config: dict, history: History, now: datetime | None = None, folder: Pat
     if not practice and now >= datetime(wednesday.year, wednesday.month, wednesday.day, 23, tzinfo=EASTERN):
         print(f"MISSED: the deadline for {saturday} has passed and no forecast was saved")
         return 1
-    snap = history.snapshot(saturday)
+    snap = history.snapshot(saturday, correction(config))
     reason = not_ready(snap)
     if reason:
         late = now.date() == wednesday and now.hour >= ALARM_HOUR

@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from .corrections import NewestWeek
 from .data import ADMISSIONS, WEEK, Snapshot
 from .locales import CODES
 from .models import MODELS
@@ -21,6 +22,12 @@ def load_config(path: Path = ROOT / "locales.toml") -> dict:
 
 def file_name(config: dict, reference_date) -> str:
     return f"{reference_date}-{config['submission']['team']}-{config['submission']['model']}.csv"
+
+
+def correction(config: dict) -> NewestWeek | None:
+    """How to estimate the final value of the newest week, or None to use the CDC's first number as it is."""
+    settings = dict(config.get("correction", {}))
+    return NewestWeek(**settings) if settings.pop("newest_week", False) else None
 
 
 def build_model(config: dict, entry):
