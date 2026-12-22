@@ -107,6 +107,15 @@ within one or two weeks). Before forecasting, the newest week is raised to an es
 In backtests, this lowered error by about 2% on the log scale and 0.6% on patient counts (4% one week ahead), and helped in 51 of
 53 locales. The cutoff was picked after comparing a few on these same weeks; 2 and 3 scored almost the same.
 
+## Data sources and credit
+
+- **Flu admissions and ER visits:** the CDC FluSight hub's target data (CDC's NHSN and NSSP), downloaded each week and not stored here. US federal data, in the public domain.
+- **Weather:** The data was obtained from the National Aeronautics and Space Administration (NASA) Langley Research Center's
+  Prediction Of Worldwide Energy Resources (POWER) project, funded through the NASA Earth Science Division. The data was obtained from the POWER
+  Project's Daily API (version v2.10.6), downloaded at each run. `weather-normals.csv` (2005-2019 averages) was computed from it in December 2026.
+  NASA asks users to [cite POWER](https://power.larc.nasa.gov/docs/referencing/) this way.
+- **Forecasts** in `forecasts/` and those sent to the CDC hub are released under CC-BY-4.0.
+
 ## License
 
 Copyright (C) 2026 kawrydav
