@@ -1,0 +1,24 @@
+name: Hub metadata
+
+# Opens (or updates) the pull request that registers the model's metadata with the CDC hub, whenever hub/ changes.
+# Weekly forecast pull requests also carry the metadata until the hub has merged it.
+on:
+  push:
+    branches: [main]
+    paths: ["hub/**"]
+  workflow_dispatch:
+
+jobs:
+  metadata:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - name: Send the metadata to the CDC hub
+        env:
+          FLUSIGHT_PR_TOKEN: ${{ secrets.FLUSIGHT_PR_TOKEN }}
+        run: python -m localeflu submit --metadata-only

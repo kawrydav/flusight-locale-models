@@ -4,7 +4,7 @@ Weekly forecasts of flu hospital admissions for the [CDC FluSight challenge](htt
 Instead of one model for the whole country, each locale (a state, DC, Puerto Rico or the US) is mapped to its own model,
 and the results are combined into a single submission.
 
-**Status:** early. All states use the same default recipe, an average of a regression and decision trees; New York and the US total differ slightly; and nothing has been submitted to the CDC.
+**Status:** early. All states use the same default recipe, an average of a regression and decision trees; New York and the US total differ slightly. Submitted to the CDC hub as `kawrydav-halfhalf` from 2026-12-26.
 
 ## How it fits together
 
@@ -39,6 +39,11 @@ The CDC publishes new data on Wednesday, and forecasts are due that night (11 PM
 Every Wednesday from October to May, GitHub runs `python -m localeflu weekly` a few times (see `.github/workflows/weekly.yml`).
 Once the CDC's new data is out, it saves a forecast to `forecasts/`, before the 11 PM Eastern deadline. The date of the
 commit shows it was made before the results were known. Saved forecasts are never changed.
+
+The same run then sends the forecast to the [CDC hub](https://github.com/cdcepi/FluSight-forecast-hub) as a pull request
+from the fork named in `locales.toml` (`python -m localeflu submit`, see `localeflu/hub_pr.py`). It needs a GitHub token
+with `public_repo` access, saved as the repository secret `FLUSIGHT_PR_TOKEN`. Later runs change nothing, and nothing is sent
+after the deadline. The model's hub metadata is `hub/kawrydav-halfhalf.yml`; changing it opens a pull request for it.
 
 ## Refining a state
 

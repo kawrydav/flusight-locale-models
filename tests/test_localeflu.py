@@ -264,3 +264,76 @@ def test_weekly_job_waits_for_er_visits_too():
     h = fake_history()
     h.er = {a: x.iloc[:-1] for a, x in h.er.items()}
     assert "ER visits" in weekly.not_ready(h.snapshot(REF))
+
+
+class FakeGitHub:
+    """Just enough of the GitHub API for hub_pr: refs, file contents and pull requests."""
+    def __init__(self, upstream_meta=None):
+        import base64
+        self.b64 = base64
+        self.files = {}   # (repo, branch, path) -> bytes
+        self.refs = {("kawrydav/FluSight-forecast-hub", "main")}
+        self.prs = []
+        if upstream_meta is not None:
+            self.files[("cdcepi/FluSight-forecast-hub", "main", "model-metadata/kawrydav-halfhalf.yml")] = upstream_meta
+        self.calls = []
+
+    def call(self, method, path, body=None):
+        import re
+        self.calls.append((method, path))
+        if path.endswith("/merge-upstream"):
+            return 200, {}
+        m = re.match(r"/repos/([^/]+/[^/]+)/git/ref/heads/(.+)", path)
+        if m:
+            return (200, {"object": {"sha": "abc"}}) if (m[1], m[2]) in self.refs else (404, None)
+        if path.endswith("/git/refs"):
+            self.refs.add(("kawrydav/FluSight-forecast-hub", body["ref"].split("/", 2)[2]))
+            return 201, {}
+        m = re.match(r"/repos/([^/]+/[^/]+)/contents/([^?]+)(?:\?ref=(.+))?", path)
+        if m and method == "GET":
+            got = self.files.get((m[1], m[3], m[2]))
+            return (200, {"content": self.b64.b64encode(got).decode(), "sha": "s"}) if got is not None else (404, None)
+        if m and method == "PUT":
+            assert ("sha" in body) == ((m[1], body["branch"], m[2]) in self.files)
+            self.files[(m[1], body["branch"], m[2])] = self.b64.b64decode(body["content"])
+            return 201, {}
+        if "/pulls?" in path:
+            head = path.split("head=")[1].split("&")[0]
+            return 200, [p for p in self.prs if p["head"] == head]
+        if path.endswith("/pulls"):
+            self.prs.append({"head": body["head"], "state": "open", "html_url": f"pr{len(self.prs)}", "title": body["title"]})
+            return 201, self.prs[-1]
+        raise AssertionError(path)
+
+
+def test_hub_pull_request_is_opened_once_and_only_before_the_deadline(tmp_path):
+    from datetime import datetime
+    from localeflu import hub_pr
+    from localeflu.weekly import EASTERN
+    config = {"submission": {"team": "kawrydav", "model": "halfhalf", "fork": "kawrydav/FluSight-forecast-hub"}}
+    gh = FakeGitHub()
+    wednesday = datetime(2026, 12, 23, 15, tzinfo=EASTERN)
+    assert hub_pr.submit(config, gh, wednesday, folder=tmp_path) == 0 and not gh.prs   # nothing saved yet
+    (tmp_path / "2026-12-26-kawrydav-halfhalf.csv").write_bytes(b"a,b\n1,2\n")
+    hub_pr.submit(config, gh, wednesday, folder=tmp_path)
+    hub_pr.submit(config, gh, wednesday.replace(hour=16), folder=tmp_path)   # a later try changes nothing
+    assert [p["title"] for p in gh.prs] == ["kawrydav-halfhalf 2026-12-26"]
+    branch = ("kawrydav/FluSight-forecast-hub", "kawrydav-halfhalf-2026-12-26")
+    assert gh.files[branch + ("model-output/kawrydav-halfhalf/2026-12-26-kawrydav-halfhalf.csv",)] == b"a,b\n1,2\n"
+    assert branch + ("model-metadata/kawrydav-halfhalf.yml",) in gh.files   # sent along until the hub has it
+    assert sum(m == "PUT" for m, _ in gh.calls) == 2
+    late = FakeGitHub()
+    hub_pr.submit(config, late, datetime(2026, 12, 23, 23, 5, tzinfo=EASTERN), folder=tmp_path)
+    assert not late.prs
+
+
+def test_hub_metadata_is_left_out_once_merged(tmp_path):
+    from datetime import datetime
+    from localeflu import hub_pr
+    from localeflu.submission import ROOT
+    from localeflu.weekly import EASTERN
+    config = {"submission": {"team": "kawrydav", "model": "halfhalf", "fork": "kawrydav/FluSight-forecast-hub"}}
+    gh = FakeGitHub(upstream_meta=(ROOT / "hub" / "kawrydav-halfhalf.yml").read_bytes())
+    (tmp_path / "2026-12-26-kawrydav-halfhalf.csv").write_bytes(b"x")
+    hub_pr.submit(config, gh, datetime(2026, 12, 23, 15, tzinfo=EASTERN), folder=tmp_path)
+    assert [p for (r, b, p) in gh.files if r.startswith("kawrydav")] == ["model-output/kawrydav-halfhalf/2026-12-26-kawrydav-halfhalf.csv"]

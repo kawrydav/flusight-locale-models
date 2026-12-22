@@ -59,12 +59,12 @@ def build(config: dict, snap: Snapshot, horizons=(0, 1, 2, 3)) -> pd.DataFrame:
             parts.append(pd.DataFrame({
                 "reference_date": snap.reference_date.date(), "target": ADMISSIONS, "horizon": h, "location": CODES[name],
                 "target_end_date": (snap.reference_date + h * WEEK).date(), "output_type": "quantile",
-                "output_type_id": LEVELS, "value": row.round(2)}))
+                "output_type_id": LEVELS, "value": np.round(row)}))   # the hub requires whole numbers; rounding keeps the order
     if not parts:
         raise ValueError("No locale could be forecast")
     table = pd.concat(parts, ignore_index=True)
     check(table)
-    return table
+    return table.astype({"value": "int64"})   # written as 95, not 95.0
 
 
 def check(t: pd.DataFrame) -> None:
@@ -73,3 +73,5 @@ def check(t: pd.DataFrame) -> None:
         raise ValueError("Forecast has missing or negative values")
     if (np.diff(v, axis=1) < 0).any():
         raise ValueError("Quantiles are not in increasing order")
+    if (v != np.round(v)).any():
+        raise ValueError("The hub requires whole numbers of admissions")

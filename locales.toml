@@ -1,8 +1,9 @@
 # Which model forecasts which locale. This is the file to edit when refining a state.
 
 [submission]
-team = "kawrydav"          # placeholder: pick the real names before submitting to the CDC hub
-model = "LocaleMix"        # (each at most 15 characters, no hyphens)
+team = "kawrydav"          # the names used in the CDC hub: model-output/kawrydav-halfhalf
+model = "halfhalf"        # (each at most 16 letters, digits or underscores)
+fork = "kawrydav/FluSight-forecast-hub"   # pull requests to the hub come from this fork; hub/<team>-<model>.yml is the metadata
 
 # --- The newest week ---
 # The CDC's first number for a week is usually revised up later. Estimate its final value before forecasting (see corrections.py).

@@ -1,11 +1,11 @@
-"""python -m localeflu update | forecast [--date YYYY-MM-DD] | backtest [--locales NY,CA] [--recipes NAME,NAME]"""
+"""python -m localeflu update | forecast [--date YYYY-MM-DD] | backtest [--locales NY,CA] [--recipes NAME,NAME] | weekly | submit"""
 import argparse
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
 
-from . import backtest, data, weekly
+from . import backtest, data, hub_pr, weekly
 from .locales import CODES
 from .submission import ROOT, build, build_model, correction, file_name, load_config, locale_models
 
@@ -22,7 +22,17 @@ def main():
     b.add_argument("--recipes", help="recipes to compare side by side (default: each locale's own, from locales.toml)")
     w = sub.add_parser("weekly", help="unattended job: update, check, and save this week's forecast if the data is out")
     w.add_argument("--practice", metavar="FOLDER", help="rehearse with the latest available week, saving to this folder")
+    s = sub.add_parser("submit", help="send this week's saved forecast to the CDC hub as a pull request (needs FLUSIGHT_PR_TOKEN)")
+    s.add_argument("--metadata-only", action="store_true", help="send only the model metadata file")
+    s.add_argument("--check", action="store_true", help="only check that the token can write to the fork")
     a = p.parse_args()
+    if a.cmd == "submit":
+        config, gh = load_config(), hub_pr.from_env()
+        if gh is None:
+            raise SystemExit("FLUSIGHT_PR_TOKEN is not set")
+        if a.check:
+            raise SystemExit(hub_pr.check_access(config, gh))
+        raise SystemExit(hub_pr.submit(config, gh, datetime.now(weekly.EASTERN), metadata_only=a.metadata_only))
     if a.cmd == "update":
         print("saved", data.update())
         return
