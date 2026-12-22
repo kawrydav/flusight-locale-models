@@ -28,18 +28,28 @@ class TreeGrowth(RidgeGrowth):
     pull: float = 300.0   # how strongly a state is held to the trees' answer
     groups: int = 3       # past seasons are split into this many groups; each is predicted by trees trained on the others
     weather: bool = False   # also give the trees weather clues (weather.py)
+    humidity_ahead: bool = False   # and the coming week's humidity, partly forecast (needs weather)
 
-    def features(self, snap: Snapshot, location: str, weeks, X: np.ndarray, step: int, use_weather: bool) -> np.ndarray:
-        """What the trees see: the clues, without the column of ones, and maybe the weather."""
-        return np.c_[X[:, 1:], weather.clues(snap.weather, location, weeks, step)] if use_weather else X[:, 1:]
+    def features(self, snap: Snapshot, location: str, weeks, X: np.ndarray, step: int, use_weather: int) -> np.ndarray:
+        """What the trees see: the clues, without the column of ones, and maybe the weather (2: with the coming week's)."""
+        if not use_weather:
+            return X[:, 1:]
+        return np.c_[X[:, 1:], weather.clues(snap.weather, location, weeks, step, ahead=use_weather == 2)]
+
+    def weather_level(self, snap: Snapshot, location: str) -> int:
+        """0: no weather for the latest week; 1: the latest week's; 2: also the coming week's humidity."""
+        if not self.weather or snap.weather is None:
+            return 0
+        last = snap.admissions.index[-1:]
+        row = weather.clues(snap.weather, location, last, 1, ahead=True)[0]
+        if not np.isfinite(row[:3]).all():
+            return 0
+        return 2 if self.humidity_ahead and np.isfinite(row[4]) else 1
 
     def weather_ready(self, snap: Snapshot, location: str) -> bool:
-        if not self.weather or snap.weather is None:
-            return False
-        last = snap.admissions.index[-1:]
-        return bool(np.isfinite(weather.clues(snap.weather, location, last, 1)[:, :3]).all())
+        return self.weather_level(snap, location) > 0
 
-    def train(self, snap: Snapshot, step: int, use_weather: bool = False):
+    def train(self, snap: Snapshot, step: int, use_weather: int = 0):
         """Trees for `step` weeks ahead, and their predictions for each state's past weeks. Worked out once per deadline."""
         key = ("trees", tuple(self.clues), self.summer_weight, self.min_weeks, self.groups, step, use_weather)
         if key not in snap.cache:
@@ -73,7 +83,7 @@ class TreeGrowth(RidgeGrowth):
         c, X, w = self.inputs(snap, location)
         if not np.isfinite(X[-1]).all():
             raise ValueError(f"{location}: missing data in the latest weeks")
-        out, use_weather = [], self.weather_ready(snap, location)   # without this week's weather: the trees without weather
+        out, use_weather = [], self.weather_level(snap, location)   # trees trained with the same weather as this week has
         for h in horizons:
             step = h + snap.weeks_to_reference
             trees, unseen = self.train(snap, step, use_weather)

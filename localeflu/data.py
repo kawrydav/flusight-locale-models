@@ -49,6 +49,11 @@ def update(folder: Path = DATA) -> Path:
         weather.update(folder)
     except Exception as e:   # the forecast can go ahead without it; the trees then leave weather out
         print(f"WARNING: weather download failed: {e}")
+    try:
+        weather.update_forecast(folder)
+    except Exception as e:   # the trees then leave out the coming week's humidity
+        (folder / "weather-forecast.parquet").unlink(missing_ok=True)
+        print(f"WARNING: humidity forecast download failed: {e}")
     return path
 
 
@@ -71,18 +76,19 @@ class Snapshot:
 class History:
     """All releases of the hub's data, with a lookup by forecast date."""
 
-    def __init__(self, table: pd.DataFrame, daily_weather: pd.DataFrame | None = None):
+    def __init__(self, table: pd.DataFrame, daily_weather: pd.DataFrame | None = None, forecast: pd.DataFrame | None = None):
         t = table.assign(week=pd.to_datetime(table["target_end_date"]), as_of=pd.to_datetime(table["as_of"]))
         self.admissions, self.er = self._releases(t, ADMISSIONS), self._releases(t, ER)
-        self.weather = weather.weekly(daily_weather) | {"normals": weather.normals()} if daily_weather is not None else None
+        self.weather = (weather.weekly(daily_weather, forecast) | {"normals": weather.normals()}
+                        if daily_weather is not None else None)
 
     @classmethod
     def load(cls, folder: Path = DATA) -> "History":
         path = folder / "time-series.parquet"
         if not path.exists():
             raise SystemExit("No data yet. Run: python -m localeflu update")
-        w = folder / "weather.parquet"
-        return cls(pd.read_parquet(path), pd.read_parquet(w) if w.exists() else None)
+        w, f = folder / "weather.parquet", folder / "weather-forecast.parquet"
+        return cls(pd.read_parquet(path), pd.read_parquet(w) if w.exists() else None, pd.read_parquet(f) if f.exists() else None)
 
     @staticmethod
     def _releases(t: pd.DataFrame, target: str) -> dict[pd.Timestamp, pd.DataFrame]:
@@ -121,7 +127,9 @@ class History:
             er = self.er[max(self.er)].loc[:last_week]
         else:
             er = adm.iloc[:0]
-        w = None if self.weather is None else {k: v if k == "normals" else v.loc[:deadline] for k, v in self.weather.items()}
+        # the coming week's humidity runs to the reference date: forecast live, actual weather in backtests
+        w = None if self.weather is None else {k: v if k == "normals" else v.loc[:ref if k == "QV2M_ahead" else deadline]
+                                               for k, v in self.weather.items()}
         if correction is None:
             return Snapshot(ref, adm, er, bool(recent), weather=w)
         first, released = self.first_releases()

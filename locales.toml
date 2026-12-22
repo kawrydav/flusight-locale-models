@@ -39,6 +39,7 @@ clues = ["admissions_growth", "admissions_level", "national_growth", "season",
          "er_growth", "er_vs_admissions", "er_level"]
 pull = 300.0    # how strongly a state is held to the trees' answer
 weather = true  # temperature and humidity vs normal (weather.py); left out for a state if its latest week is missing
+humidity_ahead = true   # also how humid the week ending on the reference date will be (Open-Meteo forecast); left out if missing
 
 # Half regression, half trees.
 [recipes.half_and_half]

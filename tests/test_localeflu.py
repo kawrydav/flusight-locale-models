@@ -248,6 +248,29 @@ def test_trees_use_weather_when_present_and_fall_back_without_it():
     assert not with_w.weather_ready(s2, "50") and np.allclose(with_w.forecast(s2, "50"), without.forecast(s2, "50"))
 
 
+def test_coming_week_humidity_comes_from_the_forecast_and_is_left_out_without_it():
+    s, c = many_states(), load_config()
+    ahead = build_model(c, "trees")
+    plain = build_model(c, {"recipe": "trees", "humidity_ahead": False})
+    s.weather = fake_weather(s)   # weather only to the newest week: nothing for the coming one
+    assert ahead.weather_level(s, "50") == 1 and np.allclose(ahead.forecast(s, "50"), plain.forecast(s, "50"))
+    s2 = many_states()
+    last = s2.admissions.index[-1]
+    days = pd.date_range(s2.admissions.index[0] - pd.Timedelta(days=7), last, freq="D")
+    rng = np.random.default_rng(2)
+    daily = pd.concat(pd.DataFrame({"date": days, "location": loc, "T2M": rng.normal(10, 8, len(days)), "QV2M": rng.gamma(4, 1.5, len(days))})
+                      for loc in s2.admissions.columns if loc != "US")
+    coming = pd.date_range(last + pd.Timedelta(days=1), periods=7, freq="D")
+    forecast = pd.concat(pd.DataFrame({"date": days[-3:].append(coming), "location": loc, "QV2M": 99.0})
+                         for loc in s2.admissions.columns if loc != "US")
+    w = weather.weekly(daily, forecast)
+    assert w["QV2M_ahead"]["50"].loc[last] == w["QV2M"]["50"].loc[last]   # NASA's days are kept
+    assert w["QV2M_ahead"]["50"].loc[coming[-1]] == 99.0                  # the forecast fills the days after
+    s2.weather = w | {"normals": fake_weather(s2)["normals"]}
+    assert ahead.weather_level(s2, "50") == 2 and plain.weather_level(s2, "50") == 1
+    assert not np.allclose(ahead.forecast(s2, "50"), plain.forecast(s2, "50"))
+
+
 def test_weather_clues_use_only_the_past_week_and_normals():
     s = many_states()
     s.weather = fake_weather(s)

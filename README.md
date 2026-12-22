@@ -71,6 +71,12 @@ for flu, how high each one is, national growth, and the time of year.
   trees without weather. Adding weather lowered error by 0.5% (log) and 0.7% (counts) on 2023-26, where it was chosen,
   and by 1.2% and 2.6% on this season to December 19, which was held back to check it. Holidays and regional growth were
   tried the same way and did not help.
+  The trees also see how humid the week ending on the reference date will be compared with normal (`humidity_ahead`). At the
+  deadline its last days are still ahead, so they come from Open-Meteo's forecast; if that download fails, the trees leave it out.
+  Backtests use the actual weather in its place: on 2024-26, real archived Open-Meteo forecasts scored the same. It lowered
+  error by 1.3% (log) and 1.8% (counts) on 2024-26, where it was chosen (2023-24 alone: 0.2% and 0.6% worse), and by 0.5%
+  and 2.1% on this season to December 19, which was held back to check it. The gain is in weeks 2-4 ahead; the first week
+  got slightly worse.
 - **`admissions_er`:** a ridge regression that learns only from the locale's own past. Used for the US total, and as the
   regression half for New York (`half_and_half_own_past`), which did worse with shared weights in all four seasons.
 
@@ -114,6 +120,9 @@ In backtests, this lowered error by about 2% on the log scale and 0.6% on patien
   Prediction Of Worldwide Energy Resources (POWER) project, funded through the NASA Earth Science Division. The data was obtained from the POWER
   Project's Daily API (version v2.10.6), downloaded at each run. `weather-normals.csv` (2005-2019 averages) was computed from it in December 2026.
   NASA asks users to [cite POWER](https://power.larc.nasa.gov/docs/referencing/) this way.
+- **Humidity forecast:** [Weather data by Open-Meteo.com](https://open-meteo.com/), under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), downloaded at each run from its free non-commercial API. The
+  forecast is not saved in this repo.
 - **Forecasts** in `forecasts/` and those sent to the CDC hub are released under CC-BY-4.0.
 
 ## License

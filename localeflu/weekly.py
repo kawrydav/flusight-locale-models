@@ -38,6 +38,11 @@ def problems(config: dict, snap: Snapshot, table: pd.DataFrame) -> list[str]:
                and any(getattr(m, "weather", False) and not m.weather_ready(snap, loc) for m in models)]
     if lacking:
         out.append(f"no weather for the latest week in {len(lacking)} places ({', '.join(lacking[:5])}...); their trees left it out")
+    no_forecast = [CODES_TO_NAME[loc] for loc in adm.columns if loc != "US" and CODES_TO_NAME[loc] not in lacking
+                   and any(getattr(m, "humidity_ahead", False) and m.weather_level(snap, loc) == 1 for m in models)]
+    if no_forecast:
+        out.append(f"no humidity forecast for the coming week in {len(no_forecast)} places ({', '.join(no_forecast[:5])}...); "
+                   "their trees left it out")
     for name in locale_models(config):
         loc = CODES[name]
         rows = table[(table["location"] == loc) & (table["output_type_id"] == 0.5)]

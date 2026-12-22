@@ -6,6 +6,11 @@ seven days were compared with normal, how humid they were, and how humid the tar
 
 NASA's newest days are quick estimates that it later replaces. Backtests use the values as downloaded, which for past
 weeks are the final ones.
+
+The trees can also see how humid the week ending on the reference Saturday will be, compared with normal. At the Wednesday
+deadline its last days have not happened yet, so they come from Open-Meteo's forecast (open-meteo.com, CC BY 4.0), downloaded
+at each run. Backtests use NASA's actual values instead: on 2024-25 to 2026-27, real archived Open-Meteo forecasts scored the
+same as the actual weather (to 0.1%).
 """
 from __future__ import annotations
 
@@ -21,6 +26,7 @@ import numpy as np
 import pandas as pd
 
 URL = "https://power.larc.nasa.gov/api/temporal/daily/point"
+FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 NORMALS = Path(__file__).resolve().parents[1] / "weather-normals.csv"
 START = "20220101"
 POINTS = {"01": (33.016, -86.753), "02": (61.409, -148.962), "04": (33.371, -111.882), "05": (35.199, -92.713),
@@ -65,12 +71,54 @@ def update(folder: Path) -> Path:
     return path
 
 
-def weekly(daily: pd.DataFrame) -> dict[str, pd.DataFrame]:
-    """Averages of the seven days ending on each day, one table per measure (rows: days, columns: locations)."""
+def specific_humidity(dew_point, pressure):
+    """g/kg, from dew point (C) and surface pressure (hPa)."""
+    e = 6.112 * np.exp(17.67 * dew_point / (dew_point + 243.5))
+    return 1000 * 0.622 * e / (pressure - 0.378 * e)
+
+
+def update_forecast(folder: Path, tries: int = 4) -> Path:
+    """Open-Meteo's daily humidity for the past week and the next seven days at every point (one request)."""
+    codes = list(POINTS)
+    query = urllib.parse.urlencode({"latitude": ",".join(f"{POINTS[c][0]:.3f}" for c in codes),
+                                    "longitude": ",".join(f"{POINTS[c][1]:.3f}" for c in codes),
+                                    "hourly": "dew_point_2m,surface_pressure", "past_days": 7, "forecast_days": 7,
+                                    "timezone": "GMT"})
+    for i in range(tries):
+        try:
+            request = urllib.request.Request(f"{FORECAST_URL}?{query}", headers={"User-Agent": "localeflu"})
+            with urllib.request.urlopen(request, timeout=90) as r:
+                replies = json.load(r)
+            break
+        except (OSError, ValueError):
+            if i == tries - 1:
+                raise
+            time.sleep(5 * 2 ** i)
+    parts = []
+    for code, reply in zip(codes, replies, strict=True):
+        h = reply["hourly"]
+        q = pd.Series(specific_humidity(np.array(h["dew_point_2m"], float), np.array(h["surface_pressure"], float)),
+                      index=pd.to_datetime(h["time"]))
+        day = q.resample("D").mean().where(q.resample("D").count() == 24)   # whole days only
+        parts.append(pd.DataFrame({"date": day.index, "location": code, "QV2M": day.to_numpy()}))
+    path = folder / "weather-forecast.parquet"
+    pd.concat(parts).to_parquet(path)
+    return path
+
+
+def weekly(daily: pd.DataFrame, forecast: pd.DataFrame | None = None) -> dict[str, pd.DataFrame]:
+    """Averages of the seven days ending on each day, one table per measure (rows: days, columns: locations).
+    QV2M_ahead: humidity where days NASA does not have yet are taken from the forecast."""
     out = {}
     for k in ("T2M", "QV2M"):
         wide = daily.pivot_table(index="date", columns="location", values=k, dropna=False).asfreq("D")
         out[k] = wide.rolling(7).mean()   # NaN if any of the seven days is missing
+        if k == "QV2M":
+            ahead = wide
+            if forecast is not None and len(forecast):
+                f = forecast.pivot_table(index="date", columns="location", values="QV2M")
+                ahead = wide.combine_first(f).asfreq("D")   # NASA wherever it has the day
+            out["QV2M_ahead"] = ahead.rolling(7).mean()
     return out
 
 
@@ -79,12 +127,16 @@ def normals() -> dict[str, pd.DataFrame]:
     return {k: t.pivot(index="day_of_year", columns="location", values=k) for k in ("T2M", "QV2M")}
 
 
-def clues(weather: dict, location: str, weeks: pd.DatetimeIndex, step: int) -> np.ndarray:
-    """One row per week: temperature and humidity compared with normal, humidity, and the target week's normal humidity."""
+def clues(weather: dict, location: str, weeks: pd.DatetimeIndex, step: int, ahead: bool = False) -> np.ndarray:
+    """One row per week: temperature and humidity compared with normal, humidity, and the target week's normal humidity.
+    ahead: also the following week's humidity compared with normal (for the newest week: partly forecast)."""
     n = weather["normals"]
-    get = lambda k: weather[k][location].reindex(weeks).to_numpy() if location in weather[k] else np.full(len(weeks), np.nan)
+    get = lambda k, days: weather[k][location].reindex(days).to_numpy() if location in weather.get(k, {}) else np.full(len(days), np.nan)
     normal = lambda k, days: n[k][location].reindex(days.day_of_year).to_numpy()
-    t, q = get("T2M"), get("QV2M")
-    target = weeks + pd.Timedelta(weeks=step)
-    out = np.stack([t - normal("T2M", weeks), q - normal("QV2M", weeks), q, normal("QV2M", target)], axis=1)
+    t, q = get("T2M", weeks), get("QV2M", weeks)
+    target, following = weeks + pd.Timedelta(weeks=step), weeks + pd.Timedelta(weeks=1)
+    columns = [t - normal("T2M", weeks), q - normal("QV2M", weeks), q, normal("QV2M", target)]
+    if ahead:
+        columns.append(get("QV2M_ahead", following) - normal("QV2M", following))
+    out = np.stack(columns, axis=1)
     return out.round(3)   # far finer than NASA's accuracy; stops tiny rounding noise from changing which way a tree splits
