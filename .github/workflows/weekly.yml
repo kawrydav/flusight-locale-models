@@ -1,12 +1,10 @@
 name: Weekly forecast
 
 on:
-  schedule:   # UTC. Several tries on Wednesday, all before the 11 PM Eastern deadline in winter
-    - cron: "41 19 * 1-5,10-12 3"   #  2:41 PM Eastern (winter time)
-    - cron: "41 21 * 1-5,10-12 3"   #  4:41 PM
-    - cron: "41 23 * 1-5,10-12 3"   #  6:41 PM
-    - cron: "41 1 * 1-5,10-12 4"    #  8:41 PM
-    - cron: "11 3 * 1-5,10-12 4"    # 10:11 PM
+  schedule:   # UTC. A try every 30 minutes on Wednesday, all before the 11 PM Eastern deadline in winter.
+              # GitHub often starts scheduled runs late, or skips some; once a forecast is saved, later tries do nothing.
+    - cron: "11,41 15-23 * 1-5,10-12 3"   # 10:11 AM - 6:41 PM Eastern (winter time)
+    - cron: "11,41 0-3 * 1-5,10-12 4"     #  7:11 PM - 10:41 PM Eastern
   workflow_dispatch:   # the "Run workflow" button
   push:                # every code change: tests and a practice run, nothing is saved
     branches: [main]
