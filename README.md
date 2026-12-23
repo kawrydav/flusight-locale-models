@@ -30,7 +30,12 @@ Needs Python 3.11 or newer.
     python -m localeflu update       # download the latest data
     python -m localeflu forecast     # write this week's file to forecasts/
     python -m localeflu backtest     # score on past seasons
+    python -m localeflu plot         # pictures of this season, admissions with our forecasts, saved in plots/
     pytest                           # run the tests
+
+`plot` needs `pip install -e ".[plot]"`. Options: `--season 2025`, `--locales NY,US`, and `--replay` to show today's model
+re-run on each past week (with only the data known then) instead of the forecasts the weekly job saved. The pictures stay
+on your computer: `plots/` is not part of the repo.
 
 The CDC publishes new data on Wednesday, and forecasts are due that night (11 PM Eastern).
 

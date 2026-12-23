@@ -5,3 +5,5 @@ venv/
 .pytest_cache/
 # downloaded from the CDC hub, can be re-created with: python -m localeflu update
 data/
+# pictures made by: python -m localeflu plot (local only)
+plots/
