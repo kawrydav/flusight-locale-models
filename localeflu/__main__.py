@@ -1,5 +1,5 @@
 """python -m localeflu update | forecast [--date YYYY-MM-DD] | backtest [--locales NY,CA] [--recipes NAME,NAME] | weekly | submit
-                   | plot [--season 2026] [--locales NY,US] [--replay]"""
+                   | plot [--season 2026] [--locales NY,US] [--replay] [--latest]"""
 import argparse
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -30,6 +30,7 @@ def main():
     g.add_argument("--season", type=int, help="the year the season starts (default: the current one)")
     g.add_argument("--locales", help="comma-separated codes (default: all, plus one page with every locale)")
     g.add_argument("--replay", action="store_true", help="show today's model re-run on each past week instead of the saved forecasts")
+    g.add_argument("--latest", action="store_true", help="only the newest forecast, not the earlier weeks' guesses (in plots/SEASON/latest/)")
     a = p.parse_args()
     if a.cmd == "submit":
         config, gh = load_config(), hub_pr.from_env()
@@ -53,7 +54,7 @@ def main():
         names = a.locales.split(",") if a.locales else None
         if names and set(names) - set(CODES):
             raise SystemExit(f"Unknown locales: {sorted(set(names) - set(CODES))}")
-        print("saved in", plots.pictures(config, history, season, names, a.replay))
+        print("saved in", plots.pictures(config, history, season, names, a.replay, a.latest))
         return
     if a.cmd == "forecast":
         saturday = a.date or current_round(config, datetime.now(weekly.EASTERN))

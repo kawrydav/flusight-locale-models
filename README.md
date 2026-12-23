@@ -33,8 +33,9 @@ Needs Python 3.11 or newer.
     python -m localeflu plot         # pictures of this season, admissions with our forecasts, saved in plots/
     pytest                           # run the tests
 
-`plot` needs `pip install -e ".[plot]"`. Options: `--season 2025`, `--locales NY,US`, and `--replay` to show today's model
-re-run on each past week (with only the data known then) instead of the forecasts the weekly job saved. The pictures stay
+`plot` needs `pip install -e ".[plot]"`. Options: `--season 2025`, `--locales NY,US`, `--latest` to show only the newest forecast
+(in `plots/<season>/latest/`), and `--replay` to show today's model re-run on each past week (with only the data known then)
+instead of the forecasts the weekly job saved. The pictures stay
 on your computer: `plots/` is not part of the repo.
 
 The CDC publishes new data on Wednesday, and forecasts are due that night (11 PM Eastern).

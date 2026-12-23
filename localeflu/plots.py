@@ -89,7 +89,9 @@ def _draw(ax, truth: pd.Series, f: pd.DataFrame, small: bool):
     ax.set_ylim(bottom=0)
 
 
-def pictures(config: dict, history: History, season: int, locales: list[str] | None = None, use_replay: bool = False) -> Path:
+def pictures(config: dict, history: History, season: int, locales: list[str] | None = None, use_replay: bool = False,
+             latest: bool = False) -> Path:
+    """latest: only the newest forecast, not the earlier weeks' guesses (saved in plots/<season>/latest/)."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.dates as mdates
@@ -98,8 +100,11 @@ def pictures(config: dict, history: History, season: int, locales: list[str] | N
     first, last = season_weeks(season)
     truth = history.truth().loc[first:last]
     f = replay(config, history, season) if use_replay else saved(season)
+    if latest and len(f):
+        f = f[f["reference_date"] == f["reference_date"].max()]
     kind = "replay of today's model, data as known each week" if use_replay else "forecasts as submitted"
-    folder = OUT / str(season)
+    newest = f"made for the week ending {f['reference_date'].max().date()}" if len(f) else "none yet"
+    folder = OUT / str(season) / ("latest" if latest else "")
     folder.mkdir(parents=True, exist_ok=True)
     names = locales or list(CODES)
     fmt = mdates.DateFormatter("%b")
@@ -111,8 +116,11 @@ def pictures(config: dict, history: History, season: int, locales: list[str] | N
         _draw(ax, truth[loc].dropna() if loc in truth else pd.Series(dtype=float), f[f["location"] == loc] if len(f) else f, small=False)
         ax.xaxis.set_major_formatter(fmt); ax.set_xlim(first, last)
         fig.text(0.02, 0.975, f"{name}: flu hospital admissions per week, {season}-{str(season + 1)[2:]}", fontsize=12, color=INK, va="top")
-        fig.text(0.02, 0.925, f"Black: admissions ({updated}). Blue: our middle guess each week, 0-3 weeks ahead\n"
-                 f"({kind}). Shaded: the newest forecast's 50% and 90% ranges.", fontsize=7.5, color=MUTED, va="top")
+        note = (f"Black: admissions ({updated}). Blue: our newest forecast, {newest},\n"
+                f"0-3 weeks ahead: middle guess, and 50% and 90% ranges shaded.") if latest else (
+                f"Black: admissions ({updated}). Blue: our middle guess each week, 0-3 weeks ahead\n"
+                f"({kind}). Shaded: the newest forecast's 50% and 90% ranges.")
+        fig.text(0.02, 0.925, note, fontsize=7.5, color=MUTED, va="top")
         fig.tight_layout(rect=(0, 0, 1, 0.86)); fig.savefig(folder / f"{name}.png"); plt.close(fig)
 
     if locales is None:   # all locales on one page, each with its own scale
@@ -126,6 +134,6 @@ def pictures(config: dict, history: History, season: int, locales: list[str] | N
         for ax in axes.flat[len(names):]:
             ax.axis("off")
         fig.suptitle(f"Flu hospital admissions per week, {season}-{str(season + 1)[2:]}. Black: admissions ({updated}). "
-                     f"Blue: our weekly middle guesses ({kind}). Each panel has its own scale.", x=0.01, ha="left", fontsize=10, color=INK)
+                     + (f"Blue: our newest forecast ({newest}) with 50% and 90% ranges. " if latest else f"Blue: our weekly middle guesses ({kind}). ") + "Each panel has its own scale.", x=0.01, ha="left", fontsize=10, color=INK)
         fig.tight_layout(rect=(0, 0, 1, 0.98)); fig.savefig(folder / "all.png"); plt.close(fig)
     return folder
