@@ -1,5 +1,5 @@
 """python -m localeflu update | forecast [--date YYYY-MM-DD] | backtest [--locales NY,CA] [--recipes NAME,NAME] | weekly | submit
-                   | plot [--season 2026] [--locales NY,US] [--replay] [--latest] [--steps]"""
+                   | plot [--season 2026] [--locales NY,US] [--replay] [--latest] [--steps] [--seasons]"""
 import argparse
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -31,6 +31,7 @@ def main():
     g.add_argument("--locales", help="comma-separated codes (default: all, plus one page with every locale)")
     g.add_argument("--replay", action="store_true", help="show today's model re-run on each past week instead of the saved forecasts")
     g.add_argument("--latest", action="store_true", help="only the newest forecast, not the earlier weeks' guesses (in plots/SEASON/latest/)")
+    g.add_argument("--seasons", action="store_true", help="real curves of every season on one chart, no forecasts (in plots/seasons/; needs --locales)")
     g.add_argument("--steps", action="store_true", help="one panel per forecast week, left to right (in plots/SEASON/steps/; needs --locales)")
     a = p.parse_args()
     if a.cmd == "submit":
@@ -55,6 +56,11 @@ def main():
         names = a.locales.split(",") if a.locales else None
         if names and set(names) - set(CODES):
             raise SystemExit(f"Unknown locales: {sorted(set(names) - set(CODES))}")
+        if a.seasons:
+            if not names:
+                raise SystemExit("--seasons needs --locales, e.g. --locales US")
+            print("saved in", plots.seasons(history, names))
+            return
         if a.steps:
             if not names:
                 raise SystemExit("--steps makes one wide picture per locale: choose them with --locales, e.g. --locales NY,CA")

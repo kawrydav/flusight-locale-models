@@ -35,7 +35,8 @@ Needs Python 3.11 or newer.
 
 `plot` needs `pip install -e ".[plot]"`. Options: `--season 2025`, `--locales NY,US`, `--latest` to show only the newest forecast
 (in `plots/<season>/latest/`), `--steps` for one wide picture per locale with each week's forecast side by side
-(needs `--locales`; in `plots/<season>/steps/`), and `--replay` to show today's model re-run on each past week (with only the data known then)
+(needs `--locales`; in `plots/<season>/steps/`), `--seasons` for every season's real curve on one chart (needs `--locales`; in
+`plots/seasons/`), and `--replay` to show today's model re-run on each past week (with only the data known then)
 instead of the forecasts the weekly job saved. The pictures stay
 on your computer: `plots/` is not part of the repo.
 

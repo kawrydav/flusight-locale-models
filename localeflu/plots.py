@@ -188,3 +188,43 @@ def steps(config: dict, history: History, season: int, locales: list[str], use_r
                      x=0.005, ha="left", fontsize=10, color=INK)
         fig.tight_layout(rect=(0, 0, 1, 0.93)); fig.savefig(folder / f"{name}.png"); plt.close(fig)
     return folder
+
+
+def seasons(history: History, locales: list[str]) -> Path:
+    """Real weekly admissions of every season with data, one line per season on a shared September-to-June axis
+    (no forecasts). The current season is drawn darkest. Saved in plots/seasons/."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    truth = history.truth()
+    folder = OUT / "seasons"
+    folder.mkdir(parents=True, exist_ok=True)
+    years = sorted({d.year - (d.month < 8) for d in truth.index})
+    colors = ["#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]   # past seasons, fixed order
+    ticks = [(m, pd.Timestamp(2001 if m >= 8 else 2002, m, 1)) for m in (9, 10, 11, 12, 1, 2, 3, 4, 5, 6)]
+    for name in locales:
+        loc = CODES[name]
+        fig, ax = plt.subplots(figsize=(7.5, 4.6), dpi=170)
+        for i, y in enumerate(years):
+            t = truth[loc].loc[f"{y}-08-01":f"{y + 1}-07-31"].dropna() if loc in truth else pd.Series(dtype=float)
+            if len(t) < 4:
+                continue
+            x = [pd.Timestamp(2001 if d.month >= 8 else 2002, d.month, min(d.day, 28)) for d in t.index]   # same axis for all
+            current = y == years[-1]
+            color = INK if current else colors[i % len(colors)]
+            ax.plot(x, t.to_numpy(), color=color, lw=2.4 if current else 1.6, zorder=3 if current else 2)
+            k = int(np.argmax(t.to_numpy()))
+            ax.annotate(f"{y}-{str(y + 1)[2:]}", (x[k], t.iloc[k]), xytext=(4, 4), textcoords="offset points", fontsize=8,
+                        color=INK, fontweight="bold" if current else "normal")
+        ax.set_xticks([d for _, d in ticks], [d.strftime("%b") for _, d in ticks])
+        ax.set_xlim(pd.Timestamp("2001-09-01"), pd.Timestamp("2002-06-30")); ax.set_ylim(bottom=0)
+        ax.grid(axis="y", color=GRID, lw=0.8); ax.set_axisbelow(True)
+        for s in ("top", "right", "left"):
+            ax.spines[s].set_visible(False)
+        ax.spines["bottom"].set_color(MUTED); ax.tick_params(colors=MUTED, labelsize=9)
+        fig.text(0.02, 0.975, f"{name}: flu hospital admissions per week, by season", fontsize=12, color=INK, va="top")
+        fig.text(0.02, 0.925, f"Real counts only (latest week {truth.index[-1].date()}). Each line is one season, labelled at its peak; "
+                 "black = this season.", fontsize=7.5, color=MUTED, va="top")
+        fig.tight_layout(rect=(0, 0, 1, 0.89)); fig.savefig(folder / f"{name}.png"); plt.close(fig)
+    return folder
