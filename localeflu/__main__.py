@@ -7,7 +7,7 @@ import pandas as pd
 
 from . import backtest, data, hub_pr, weekly
 from .locales import CODES
-from .submission import ROOT, build, build_model, correction, file_name, load_config, locale_models
+from .submission import ROOT, build, build_model, correction, current_round, deadline_day, file_name, load_config, locale_models
 
 
 def main():
@@ -43,8 +43,8 @@ def main():
         folder = {"folder": Path(a.practice), "practice": True} if a.practice else {}
         raise SystemExit(weekly.run(config, history, **folder))
     if a.cmd == "forecast":
-        today = date.today()
-        snap = history.snapshot(a.date or today + timedelta(days=(5 - today.weekday()) % 7), correction(config))
+        saturday = a.date or current_round(config, datetime.now(weekly.EASTERN))
+        snap = history.snapshot(saturday, correction(config), deadline_day(config, saturday))
         if snap.weeks_to_reference > 1 and not a.allow_old_data:
             raise SystemExit(f"Newest data is for the week ending {snap.admissions.index[-1].date()}, but last week's is "
                              "needed. It normally appears on Wednesday: run 'update' again, or use --allow-old-data.")

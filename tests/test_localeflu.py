@@ -226,6 +226,29 @@ def test_weekly_job_waits_saves_once_and_raises_alarms(tmp_path):
     assert go(fake_history(5.0), at(7, 22)) == 0 and saved.read_bytes() == text   # never changed afterwards
 
 
+def test_moved_deadline_waits_for_monday_s_er_visits_and_still_forecasts_that_week(tmp_path):
+    from datetime import date
+    from localeflu import hub_pr
+    from localeflu.submission import current_round
+    config = {**load_config(), "locales": {k: False for k in CODES if k != "NY"}, "deadlines": {"2026-01-10": date(2026, 1, 12)}}
+    config["recipes"] = {**config["recipes"], "trees": {**config["recipes"]["trees"], "weather": False}}
+    h = fake_history()
+    late_er = h.er.pop(pd.Timestamp("2026-01-07"))   # admissions out Wednesday, ER visits only on Monday
+    at = lambda day, hour: datetime(2026, 1, day, hour, 30, tzinfo=weekly.EASTERN)
+    assert current_round(config, at(11, 12)) == date(2026, 1, 10) and current_round(config, at(13, 9)) == date(2026, 1, 17)
+    assert current_round({}, at(11, 12)) == date(2026, 1, 17)   # without the move, Sunday already belongs to the next week
+    go = lambda now: weekly.run(config, h, now, tmp_path)
+    assert go(at(7, 21)) == 0 and not list(tmp_path.iterdir())   # Wednesday evening: no alarm, the deadline is Monday
+    h.er[pd.Timestamp("2026-01-12")] = late_er
+    assert go(at(12, 15)) == 0
+    saved, = tmp_path.iterdir()
+    assert saved.name.startswith("2026-01-10-")
+    gh = FakeGitHub()
+    hub_pr.submit(config, gh, at(12, 16), folder=tmp_path)
+    assert [p["title"] for p in gh.prs] == ["kawrydav-halfhalf 2026-01-10"]
+    assert hub_pr.submit(config, FakeGitHub(), at(12, 23), folder=tmp_path) == 0   # 11:30 PM Monday: too late
+
+
 def fake_weather(snap, missing_last=False):
     days = pd.date_range(snap.admissions.index[0] - pd.Timedelta(days=7), snap.admissions.index[-1], freq="D")
     rng = np.random.default_rng(2)

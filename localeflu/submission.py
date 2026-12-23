@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import tomllib
+from datetime import date, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
@@ -14,10 +16,35 @@ from .models import MODELS
 from .scoring import LEVELS
 
 ROOT = Path(__file__).resolve().parents[1]
+EASTERN = ZoneInfo("America/New_York")
 
 
 def load_config(path: Path = ROOT / "locales.toml") -> dict:
     return tomllib.loads(path.read_text(encoding="utf-8"))
+
+
+def deadline_day(config: dict, saturday) -> date:
+    """The day forecasts for this reference date are due, at 11 PM Eastern: the Wednesday before, unless the CDC moved it
+    (`[deadlines]` in locales.toml)."""
+    saturday = pd.Timestamp(saturday).date()
+    moved = config.get("deadlines", {}).get(str(saturday))
+    if moved is None:
+        return saturday - timedelta(days=3)
+    return moved if isinstance(moved, date) else date.fromisoformat(moved)
+
+
+def due(config: dict, saturday) -> datetime:
+    d = deadline_day(config, saturday)
+    return datetime(d.year, d.month, d.day, 23, tzinfo=EASTERN)
+
+
+def current_round(config: dict, now: datetime) -> date:
+    """The reference date being forecast at `now`: the coming Saturday, or the one just past if its deadline was moved
+    later and is still ahead."""
+    now = now.astimezone(EASTERN)
+    saturday = now.date() + timedelta(days=(5 - now.weekday()) % 7)
+    previous = saturday - timedelta(days=7)
+    return previous if now < due(config, previous) else saturday
 
 
 def file_name(config: dict, reference_date) -> str:

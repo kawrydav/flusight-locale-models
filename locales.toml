@@ -5,6 +5,13 @@ team = "kawrydav"          # the names used in the CDC hub: model-output/kawryda
 model = "halfhalf"        # (each at most 16 letters, digits or underscores)
 fork = "kawrydav/FluSight-forecast-hub"   # pull requests to the hub come from this fork; hub/<team>-<model>.yml is the metadata
 
+# --- Moved deadlines ---
+# Forecasts are due at 11 PM Eastern on the Wednesday before the reference date, unless the CDC moves it (holidays).
+# Reference date = the new deadline day. Also add runs on those days to .github/workflows/weekly.yml.
+[deadlines]
+"2026-12-26" = 2026-12-28   # Monday: the ER visit data comes out that day instead of Wednesday
+"2027-01-02" = 2027-01-04
+
 # --- The newest week ---
 # The CDC's first number for a week is usually revised up later. Estimate its final value before forecasting (see corrections.py).
 # A state uses its own typical revision only if it has differed from the all-state one by at least `cutoff` standard errors

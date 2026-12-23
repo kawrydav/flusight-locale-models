@@ -13,7 +13,7 @@ import urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from .submission import ROOT, file_name
+from .submission import ROOT, current_round, due, file_name
 
 UPSTREAM = "cdcepi/FluSight-forecast-hub"
 API = "https://api.github.com"
@@ -101,13 +101,12 @@ def submit(config: dict, gh: GitHub, now: datetime, folder: Path = ROOT / "forec
                                f"Model metadata for {mid}, a new model. Forecasts follow from the reference date after this is merged."))
         return 0
     now = now.astimezone(EASTERN)
-    saturday = now.date() + timedelta(days=(5 - now.weekday()) % 7)
+    saturday = current_round(config, now)
     path = folder / file_name(config, saturday)
     if not path.exists():
         print(f"Nothing to send yet: {path.name} is not saved")
         return 0
-    wednesday = saturday - timedelta(days=3)
-    if now >= datetime(wednesday.year, wednesday.month, wednesday.day, 23, tzinfo=EASTERN):
+    if now >= due(config, saturday):
         print(f"Not sending {path.name}: the 11 PM Eastern deadline has passed")
         return 0
     files = {f"model-output/{mid}/{path.name}": path.read_bytes()}

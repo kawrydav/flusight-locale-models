@@ -37,7 +37,8 @@ The CDC publishes new data on Wednesday, and forecasts are due that night (11 PM
 ## Weekly forecasts
 
 Every Wednesday from October to May, GitHub runs `python -m localeflu weekly` a few times (see `.github/workflows/weekly.yml`).
-Once the CDC's new data is out, it saves a forecast to `forecasts/`, before the 11 PM Eastern deadline. The date of the
+Once the CDC's new data is out, it saves a forecast to `forecasts/`, before the 11 PM Eastern deadline. When the CDC moves
+a deadline (around holidays), list it under `[deadlines]` in `locales.toml` and add runs on that day to the workflow. The date of the
 commit shows it was made before the results were known. Saved forecasts are never changed.
 
 The same run then sends the forecast to the [CDC hub](https://github.com/cdcepi/FluSight-forecast-hub) as a pull request

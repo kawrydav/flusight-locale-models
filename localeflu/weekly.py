@@ -6,7 +6,6 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
@@ -15,10 +14,9 @@ from .data import WEEK, History, Snapshot
 from .locales import CODES
 
 CODES_TO_NAME = {v: k for k, v in CODES.items()}
-from .submission import ROOT, build, correction, file_name, locale_models
+from .submission import EASTERN, ROOT, build, correction, current_round, deadline_day, due, file_name, locale_models
 
-EASTERN = ZoneInfo("America/New_York")
-ALARM_HOUR = 20   # from 8 PM Eastern on Wednesday, still having no data counts as a failure (GitHub then sends an email)
+ALARM_HOUR = 20   # from 8 PM Eastern on the deadline day, still having no data counts as a failure (GitHub then sends an email)
 
 
 def not_ready(snap: Snapshot) -> str | None:
@@ -60,21 +58,21 @@ def problems(config: dict, snap: Snapshot, table: pd.DataFrame) -> list[str]:
 def run(config: dict, history: History, now: datetime | None = None, folder: Path = ROOT / "forecasts", practice: bool = False) -> int:
     """Returns 0 if all is well (including 'nothing to do yet') and 1 if someone should look."""
     now = (now or datetime.now(EASTERN)).astimezone(EASTERN)
-    saturday = now.date() + timedelta(days=(5 - now.weekday()) % 7)
+    saturday = current_round(config, now)
     if practice and not_ready(history.snapshot(saturday)):
         saturday -= timedelta(days=7)
     path = folder / file_name(config, saturday)
     if path.exists():
         print(f"{path.name} is already saved")
         return 0
-    wednesday = saturday - timedelta(days=3)
-    if not practice and now >= datetime(wednesday.year, wednesday.month, wednesday.day, 23, tzinfo=EASTERN):
+    if not practice and now >= due(config, saturday):
         print(f"MISSED: the deadline for {saturday} has passed and no forecast was saved")
         return 1
-    snap = history.snapshot(saturday, correction(config))
+    deadline = None if practice else deadline_day(config, saturday)
+    snap = history.snapshot(saturday, correction(config), deadline)
     reason = not_ready(snap)
     if reason:
-        late = now.date() == wednesday and now.hour >= ALARM_HOUR
+        late = now.date() == deadline_day(config, saturday) and now.hour >= ALARM_HOUR
         print(f"{'STILL WAITING' if late else 'Waiting'}: {reason}")
         return int(late)
     table = build(config, snap)

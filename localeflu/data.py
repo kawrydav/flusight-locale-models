@@ -110,12 +110,14 @@ class History:
                            first.pivot(index="week", columns="location", values="released"))
         return self._first
 
-    def snapshot(self, reference_date, correction=None) -> Snapshot:
-        """correction: a corrections.NewestWeek, to replace the newest week's numbers with estimates of their final values."""
+    def snapshot(self, reference_date, correction=None, deadline=None) -> Snapshot:
+        """correction: a corrections.NewestWeek, to replace the newest week's numbers with estimates of their final values.
+        deadline: the day forecasts were due, if not the Wednesday before (a holiday extension)."""
         ref = pd.Timestamp(reference_date)
         if ref.weekday() != 5:
             raise ValueError(f"{ref.date()} is not a Saturday")
-        deadline, last_week = ref - pd.Timedelta(days=3), ref - WEEK
+        deadline = ref - pd.Timedelta(days=3) if deadline is None else pd.Timestamp(deadline)
+        last_week = ref - WEEK
         known = [a for a, x in self.admissions.items() if a <= deadline and x.index[-1] <= last_week]
         if not known:
             raise ValueError(f"No admissions data was available for {ref.date()}")
