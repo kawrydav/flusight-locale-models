@@ -137,3 +137,54 @@ def pictures(config: dict, history: History, season: int, locales: list[str] | N
                      + (f"Blue: our newest forecast ({newest}) with 50% and 90% ranges. " if latest else f"Blue: our weekly middle guesses ({kind}). ") + "Each panel has its own scale.", x=0.01, ha="left", fontsize=10, color=INK)
         fig.tight_layout(rect=(0, 0, 1, 0.98)); fig.savefig(folder / "all.png"); plt.close(fig)
     return folder
+
+
+def steps(config: dict, history: History, season: int, locales: list[str], use_replay: bool = False) -> Path:
+    """One picture per locale, one panel per forecast week from left to right: admissions as known at that deadline (black),
+    what happened afterwards (light gray), and that week's forecast with its 50% and 90% ranges (blue). Same scale in every
+    panel. Saved in plots/<season>/steps/."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.dates as mdates
+    import matplotlib.pyplot as plt
+
+    first, _ = season_weeks(season)
+    f = replay(config, history, season) if use_replay else saved(season)
+    if not len(f):
+        raise SystemExit("no forecasts for this season yet (use --replay to re-run today's model on past weeks)")
+    dates = sorted(f["reference_date"].unique())
+    final = history.truth()
+    right = pd.Timestamp(dates[-1]) + 4 * WEEK
+    kind = "today's model re-run with the data known each week" if use_replay else "forecasts as submitted"
+    folder = OUT / str(season) / "steps"
+    folder.mkdir(parents=True, exist_ok=True)
+    known = {d: history.snapshot(d).admissions for d in dates}   # as published by each deadline
+    for name in locales:
+        loc = CODES[name]
+        g = f[f["location"] == loc]
+        top = max(final[loc].loc[first:right].max(), g["q95"].max()) * 1.05
+        fig, axes = plt.subplots(1, len(dates), figsize=(2.6 * len(dates), 3.4), dpi=150, sharey=True)
+        for ax, d in zip(np.atleast_1d(axes), dates):
+            d = pd.Timestamp(d)
+            then = known[d][loc].loc[first:] if loc in known[d] else pd.Series(dtype=float)
+            after = final[loc].loc[then.index[-1] if len(then) else first:right]
+            ax.plot(after.index, after.to_numpy(), color="#b3b3b3", lw=1.5, zorder=2)
+            ax.plot(then.index, then.to_numpy(), color=INK, lw=1.8, zorder=4)
+            h = g[g["reference_date"] == d].sort_values("horizon")
+            x = d + h["horizon"].to_numpy() * WEEK
+            ax.fill_between(x, h["q05"], h["q95"], color=BLUE, alpha=0.15, lw=0, zorder=1)
+            ax.fill_between(x, h["q25"], h["q75"], color=BLUE, alpha=0.3, lw=0, zorder=1)
+            ax.plot(x, h["q50"], color=BLUE, lw=2, zorder=3)
+            ax.set_title(f"made {(d - pd.Timedelta(days=3)).strftime('%b %d')}", loc="left", fontsize=9, color=INK, pad=3)
+            ax.set_xlim(first, right); ax.set_ylim(0, top)
+            ax.xaxis.set_major_locator(mdates.MonthLocator()); ax.xaxis.set_major_formatter(mdates.DateFormatter("%b"))
+            ax.grid(axis="y", color=GRID, lw=0.8); ax.set_axisbelow(True)
+            for s in ("top", "right", "left"):
+                ax.spines[s].set_visible(False)
+            ax.spines["bottom"].set_color(MUTED)
+            ax.tick_params(colors=MUTED, labelsize=7, length=0)
+        fig.suptitle(f"{name}, {season}-{str(season + 1)[2:]}: each week's forecast, left to right. Black: admissions as known at that "
+                     f"deadline. Gray: what happened next. Blue: that week's forecast ({kind}), middle guess with 50% and 90% ranges.",
+                     x=0.005, ha="left", fontsize=10, color=INK)
+        fig.tight_layout(rect=(0, 0, 1, 0.93)); fig.savefig(folder / f"{name}.png"); plt.close(fig)
+    return folder
