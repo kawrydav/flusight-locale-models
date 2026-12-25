@@ -15,7 +15,7 @@ from localeflu.locales import CODES
 from localeflu.models import MODELS, trees
 from localeflu.models.ridge_growth import ridge, weighted_quantiles
 from localeflu.scoring import LEVELS, wis
-from localeflu.submission import build, build_model, load_config, locale_models
+from localeflu.submission import build, build_model, hub_models, load_config, locale_models
 
 REF = pd.Timestamp("2026-01-10")
 
@@ -206,7 +206,12 @@ def test_config_is_valid_and_errors_are_clear():
     c["locales"] = {"PA": "admissions_only", "PR": False}
     m = locale_models(c)
     assert "PR" not in m and len(m) == 52 and "er_growth" not in m["PA"].clues
-    assert [type(x).__name__ for x in m["NY"].models] == ["SharedStart", "TreeGrowth"]
+    assert [type(x).__name__ for x in m["NY"].models] == ["RidgeGrowth", "SharedStart", "TreeGrowth", "QuantileTrees", "Flat"]
+    assert abs(sum(m["NY"].weights) - 1) < 1e-9
+    hm = hub_models(load_config())   # main model, then the variants, each with its own name and recipes
+    assert [x["submission"]["model"] for x in hm] == ["halfhalf", "qhalf", "hh_orig"]
+    assert [type(x).__name__ for x in locale_models(hm[2])["TX"].models] == ["SharedStart", "TreeGrowth"]
+    assert not any(x["submission"]["er_visits"] for x in hm[1:]) and "er" not in hm[1]
     for r in c["recipes"].values():
         assert r["model"] in MODELS and set(r.get("clues", [])) <= set(CLUES) and set(r.get("average_of", [])) <= set(c["recipes"])
     assert build_model(c, {"recipe": "admissions_er", "penalty": 2.0}).penalty == 2.0
@@ -231,7 +236,8 @@ def test_download_retries_temporary_errors_but_not_missing_files(monkeypatch):
 
 def test_weekly_job_waits_saves_once_and_raises_alarms(tmp_path):
     config = {**load_config(), "locales": {k: False for k in CODES if k != "NY"}}
-    config["recipes"] = {**config["recipes"], "trees": {**config["recipes"]["trees"], "weather": False}}   # made-up data has none
+    config["recipes"] = {**config["recipes"], "trees": {**config["recipes"]["trees"], "weather": False},
+                         "qtrees": {**config["recipes"]["qtrees"], "weather": False}}   # made-up data has none
     full = fake_history()
     # what the hub looked like before Wednesday January 7's release
     before = History.__new__(History)
@@ -255,7 +261,8 @@ def test_moved_deadline_waits_for_monday_s_er_visits_and_still_forecasts_that_we
     from localeflu import hub_pr
     from localeflu.submission import current_round
     config = {**load_config(), "locales": {k: False for k in CODES if k != "NY"}, "deadlines": {"2026-01-10": date(2026, 1, 12)}}
-    config["recipes"] = {**config["recipes"], "trees": {**config["recipes"]["trees"], "weather": False}}
+    config["recipes"] = {**config["recipes"], "trees": {**config["recipes"]["trees"], "weather": False},
+                         "qtrees": {**config["recipes"]["qtrees"], "weather": False}}
     h = fake_history()
     late_er = h.er.pop(pd.Timestamp("2026-01-07"))   # admissions out Wednesday, ER visits only on Monday
     at = lambda day, hour: datetime(2026, 1, day, hour, 30, tzinfo=weekly.EASTERN)

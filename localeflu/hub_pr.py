@@ -97,8 +97,13 @@ def submit(config: dict, gh: GitHub, now: datetime, folder: Path = ROOT / "forec
     fork, mid = config["submission"]["fork"], model_id(config)
     meta_path, meta = metadata(config)
     if metadata_only:
-        print("Metadata", send(gh, fork, f"{mid}-metadata", {meta_path: meta}, f"{mid} model metadata",
-                               f"Model metadata for {mid}, a new model. Forecasts follow from the reference date after this is merged."))
+        upstream_meta, _ = file_on(gh, UPSTREAM, meta_path, "main")
+        if upstream_meta == meta:
+            print(f"Metadata for {mid}: the hub already has this version")
+            return 0
+        body = (f"Updated model metadata for {mid}." if upstream_meta is not None else
+                f"Model metadata for {mid}, a new model. Forecasts follow from the reference date after this is merged.")
+        print("Metadata", send(gh, fork, f"{mid}-metadata", {meta_path: meta}, f"{mid} model metadata", body))
         return 0
     now = now.astimezone(EASTERN)
     saturday = current_round(config, now)

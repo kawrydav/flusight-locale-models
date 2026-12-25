@@ -1,6 +1,7 @@
 # How the forecast works
 
-A plain summary of the live model (`kawrydav-halfhalf`), as of December 2026. Code references are relative to the repo root.
+A plain summary of the live model (`kawrydav-halfhalf`), as of December 28, 2026, when it became a weighted blend of five models
+(before: half regression, half trees, still sent as `kawrydav-hh_orig`). Code references are relative to the repo root.
 
 ## The task
 
@@ -37,8 +38,10 @@ weighted interval score (WIS), in patient counts, so large states such as Califo
    These are the 14 columns (`er_burden` added December 25, 2026: a rough measure of how many people have already had flu
    this season; 2023-26 0.995 log / 0.975 counts vs without, 2026-27 held back to check 0.961 / 0.981, 43 of 52 states better). The trees also get weather: last week's temperature and humidity vs normal, the target week's
    normal humidity, and the reference week's humidity vs normal (`localeflu/weather.py`).
-4. **Forecast growth with two models, then average them** (`half_and_half` in `locales.toml`). Both predict how much
+4. **Forecast growth with five models, then blend them** (`blend` in `locales.toml`). Each predicts how much
    admissions will grow from the newest week to the target week, one model per horizon.
+   - **Regression on the state's own past, `admissions_er`** (`localeflu/models/ridge_growth.py`): the same clues, the state's
+     own weeks only; range from its own past misses.
    - **Regression, `shared_start`** (`localeflu/models/shared_start.py`):
      - First learns one set of weights from all states together, comparing each state with itself.
      - Then fits each state's own ridge regression, held toward those shared weights (`pull = 300`), so a state moves away
@@ -52,24 +55,42 @@ weighted interval score (WIS), in patient counts, so large states such as Califo
        trained on the other two.
      - Each state then corrects the trees with a small ridge regression on its own misses (`pull = 300`).
      - The range comes from those out-of-sample misses.
-   - **Average:** the two forecasts are averaged quantile by quantile, and their mistakes partly cancel.
+   - **Quantile trees, `qtrees`** (`localeflu/models/quantile_trees.py`): LightGBM trees with the same inputs as `trees`, but one
+     model per quantile level that predicts that level directly (all states together, no per-state step). Narrower ranges.
+   - **Flat line, `flat`** (`localeflu/models/flat.py`): the newest week carried forward, with a range from how much admissions
+     changed over the same number of weeks in the past, pooled across states. Admissions only, no clues.
+   - **Blend:** a weighted average, quantile by quantile: own-past regression 0.12, shared regression 0.23, trees 0.10,
+     quantile trees 0.46, flat line 0.09. The weights were fitted on the 2023-24 to 2025-26 backtests (log WIS) and then frozen.
+     Backtest vs the old half-and-half: 2023-26 0.952 (log) / 0.962 (counts); 2026-27, held back to check, 0.975 / 0.957, 35 of 52
+     states better. Different models' mistakes partly cancel; quantile trees carry the most weight.
 5. **Turn growth into counts.** Corrected newest week x predicted growth, for each quantile and horizon.
-5b. **ER visits too** (`er_visits = true` under `[submission]`). The same models, recipes and inputs (including corrected
-   admissions) are run a second time predicting growth of the ER flu share instead of admissions (each model's `target`
+5b. **ER visits too** (`er_visits = true` under `[submission]`). The ER share keeps the old half-and-half models (`[er]` in
+   `locales.toml`; New York and California with their own-past regression), because the flat line forecasts admissions only. Those
+   models and inputs (including corrected admissions) are run a second time predicting growth of the ER flu share instead of admissions (each model's `target`
    setting, `localeflu/submission.py: for_target`). Written as the hub target `wk inc flu prop ed visits`, shares 0-1.
    Locations whose latest ER share is not reported (lately FL, SC; PR never) are left out of this part only.
    Backtest on 2026-27 (Oct 10 - Dec 19): 2nd of 24 models by relative WIS (log 0.396 vs NAU-ABERT 0.389, CDC ensemble 0.408).
 6. **Submit** (`localeflu/weekly.py`, `localeflu/hub_pr.py`, `.github/workflows/weekly.yml`). A GitHub job runs on Wednesday,
-   waits for the data, checks it, saves the CSV and opens a pull request to the CDC hub. Moved deadlines are listed under
+   waits for the data, checks it, saves one CSV per hub model and opens one pull request each to the CDC hub (see below). Moved deadlines are listed under
    `[deadlines]` in `locales.toml`.
 
 ## Exceptions
 
-- **New York** uses `half_and_half_own_past`: the regression half learns only from NY's own past, because shared weights did
-  worse in all four seasons.
-- **California** uses the same recipe as New York: never worse in 2023-24 to 2025-26 (patient counts), and 2.8% better on
-  2026-27, which was held back to check (switched December 25, 2026).
-- **US total** uses `admissions_er`: a regression on its own past only.
+- **US total** uses `admissions_er`: a regression on its own past only (the tree models are for states only).
+- **New York and California** use the blend like every state. Their own-past regression (`half_and_half_own_past`) is kept for
+  their ER-share forecasts and in `kawrydav-hh_orig` / `kawrydav-qhalf`.
+
+## The three models sent to the hub
+
+From the 2026-12-26 round (deadline Monday December 28), the job sends three models, each with its own metadata in `hub/`:
+
+| Hub model | What | Ensemble |
+|---|---|---|
+| `kawrydav-halfhalf` | the blend above (version 2.0), plus ER-share forecasts | designated |
+| `kawrydav-qhalf` | half regression (`shared_start`; own past for NY, CA), half quantile trees; admissions only | not designated |
+| `kawrydav-hh_orig` | the previous live model, half regression, half trees; admissions only | not designated |
+
+They are listed under `[variants]` in `locales.toml` (`localeflu/submission.py: hub_models`).
 
 ## Same or different per state?
 

@@ -1,6 +1,8 @@
 """Reads locales.toml and combines the locale models into one hub submission."""
 from __future__ import annotations
 
+import copy
+
 import tomllib
 from dataclasses import replace
 from datetime import date, datetime, timedelta
@@ -22,6 +24,21 @@ EASTERN = ZoneInfo("America/New_York")
 
 def load_config(path: Path = ROOT / "locales.toml") -> dict:
     return tomllib.loads(path.read_text(encoding="utf-8"))
+
+
+def hub_models(config: dict) -> list[dict]:
+    """The main model's config, then one per [variants.<name>]: the same settings with that model name, default recipe,
+    locale choices and ER setting."""
+    out = [config]
+    for name, v in config.get("variants", {}).items():
+        c = copy.deepcopy(config)
+        c["submission"] = {**c["submission"], "model": name, "er_visits": v.get("er_visits", False)}
+        c["default"] = {"recipe": v["default"]}
+        c["locales"] = dict(v.get("locales", {}))
+        c.pop("variants")
+        c.pop("er", None)
+        out.append(c)
+    return out
 
 
 def deadline_day(config: dict, saturday) -> date:
@@ -91,9 +108,12 @@ def rows(snap: Snapshot, name: str, target: str, q: np.ndarray, horizons) -> pd.
 
 def build(config: dict, snap: Snapshot, horizons=(0, 1, 2, 3), er: bool | None = None) -> pd.DataFrame:
     """Every locale's admissions forecast, and (if `er_visits` in [submission], or er=True) its ER-visit share forecast
-    from the same models and settings. A locale whose ER share is not reported is left out of that part only."""
+    from the same models and settings, or from those in [er] if given. A locale whose ER share is not reported is left out of that part only."""
     er = config["submission"].get("er_visits", False) if er is None else er
     adm, share, no_er = [], [], []
+    er_models = {}
+    if er and "er" in config:   # [er]: other models for the ER share (default recipe and locale choices)
+        er_models = locale_models({**config, "default": {"recipe": config["er"]["default"]}, "locales": dict(config["er"].get("locales", {}))})
     for name, model in locale_models(config).items():
         try:
             q = model.forecast(snap, CODES[name], horizons)
@@ -103,7 +123,7 @@ def build(config: dict, snap: Snapshot, horizons=(0, 1, 2, 3), er: bool | None =
         adm.append(rows(snap, name, "admissions", np.round(q), horizons))   # the hub requires whole numbers; rounding keeps the order
         if er:
             try:
-                share.append(rows(snap, name, "er", np.round(for_target(model, "er").forecast(snap, CODES[name], horizons), 6), horizons))
+                share.append(rows(snap, name, "er", np.round(for_target(er_models.get(name, model), "er").forecast(snap, CODES[name], horizons), 6), horizons))
             except ValueError:
                 no_er.append(name)
     if not adm:

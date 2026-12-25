@@ -61,6 +61,34 @@ average_of = ["shared_start", "trees"]
 model = "average"
 average_of = ["admissions_er", "trees"]
 
+# Quantile trees: trees that predict each of the 23 quantiles directly (same clues and weather as the trees). Narrower ranges.
+[recipes.qtrees]
+model = "quantile_trees"
+clues = ["admissions_growth", "admissions_level", "national_growth", "season",
+         "er_growth", "er_vs_admissions", "er_level", "er_burden"]
+weather = true
+humidity_ahead = true
+
+# Half regression, half quantile trees (the kawrydav-qhalf model).
+[recipes.half_and_half_q]
+model = "average"
+average_of = ["shared_start", "qtrees"]
+
+[recipes.half_and_half_q_own_past]
+model = "average"
+average_of = ["admissions_er", "qtrees"]
+
+# Flat line: the latest week carried forward, with a range from past changes (a yardstick, and part of the blend).
+[recipes.flat]
+model = "flat"
+
+# The blend (the kawrydav-blend model): weights fitted on the 2023-24 to 2025-26 backtests (log WIS), then frozen.
+# Backtest vs half_and_half: 2023-26 0.952 (log) / 0.962 (counts); 2026-27 held back to check 0.975 / 0.957.
+[recipes.blend]
+model = "average"
+average_of = ["admissions_er", "shared_start", "trees", "qtrees", "flat"]
+weights = [0.12, 0.23, 0.10, 0.46, 0.09]
+
 # --- Locales ---
 # All 53 locales use the default recipe, except those listed under [locales]. Examples:
 #   PA = "admissions_only"                              a different recipe
@@ -68,9 +96,28 @@ average_of = ["admissions_er", "trees"]
 #   PR = false                                          left out of the submission
 
 [default]
-recipe = "half_and_half"
+recipe = "blend"    # since 2026-12-28 (before: half_and_half, still sent as kawrydav-hh_orig below)
 
 [locales]
-NY = "half_and_half_own_past"    # its regression did worse with shared weights in all four seasons, 2023-24 to 2026-27
-CA = "half_and_half_own_past"    # never worse in 2023-24 to 2025-26 (counts), and 2.8% better on 2026-27, held back to check
 US = "admissions_er"    # the national total does not behave like one more state, so it learns only from its own past
+
+# ER-visit share forecasts: the blend's flat line forecasts admissions only, so the ER share keeps the half_and_half models.
+[er]
+default = "half_and_half"
+locales = { NY = "half_and_half_own_past", CA = "half_and_half_own_past", US = "admissions_er" }
+
+# --- More models sent to the hub each week ---
+# Each is a separate hub model (kawrydav-<name>) with its own metadata in hub/, forecast file and pull request.
+# Same data, correction and deadlines as above; `default` and `locales` replace those of the main model; admissions only.
+[variants.qhalf]
+default = "half_and_half_q"
+locales = { NY = "half_and_half_q_own_past", CA = "half_and_half_q_own_past", US = "admissions_er" }
+er_visits = false
+
+# The model sent as kawrydav-halfhalf until 2026-12-26 (not designated for the ensemble since then).
+[variants.hh_orig]
+default = "half_and_half"
+locales = { NY = "half_and_half_own_past", CA = "half_and_half_own_past", US = "admissions_er" }
+# NY: its regression did worse with shared weights in all four seasons, 2023-24 to 2026-27.
+# CA: never worse in 2023-24 to 2025-26 (counts), and 2.8% better on 2026-27, held back to check.
+er_visits = false

@@ -8,7 +8,7 @@ import pandas as pd
 
 from . import backtest, data, hub_pr, weekly
 from .locales import CODES
-from .submission import ROOT, build, build_model, correction, current_round, deadline_day, file_name, load_config, locale_models
+from .submission import ROOT, build, build_model, correction, current_round, deadline_day, hub_models, file_name, load_config, locale_models
 
 
 def main():
@@ -40,7 +40,8 @@ def main():
             raise SystemExit("FLUSIGHT_PR_TOKEN is not set")
         if a.check:
             raise SystemExit(hub_pr.check_access(config, gh))
-        raise SystemExit(hub_pr.submit(config, gh, datetime.now(weekly.EASTERN), metadata_only=a.metadata_only))
+        now = datetime.now(weekly.EASTERN)   # every hub model: the main one, then each [variants.<name>]
+        raise SystemExit(max(hub_pr.submit(c, gh, now, metadata_only=a.metadata_only) for c in hub_models(config)))
     if a.cmd == "update":
         print("saved", data.update())
         return
@@ -49,7 +50,11 @@ def main():
     config, history = load_config(), data.History.load()
     if a.cmd == "weekly":
         folder = {"folder": Path(a.practice), "practice": True} if a.practice else {}
-        raise SystemExit(weekly.run(config, history, **folder))
+        codes = []
+        for c in hub_models(config):   # the main model, then each [variants.<name>]
+            print(f"== {c['submission']['team']}-{c['submission']['model']}")
+            codes.append(weekly.run(c, history, **folder))
+        raise SystemExit(max(codes))
     if a.cmd == "plot":
         from . import plots
         today = date.today(); season = a.season or (today.year if today.month >= 8 else today.year - 1)
