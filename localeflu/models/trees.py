@@ -51,7 +51,7 @@ class TreeGrowth(RidgeGrowth):
 
     def train(self, snap: Snapshot, step: int, use_weather: int = 0):
         """Trees for `step` weeks ahead, and their predictions for each state's past weeks. Worked out once per deadline."""
-        key = ("trees", tuple(self.clues), self.summer_weight, self.min_weeks, self.groups, step, use_weather)
+        key = ("trees", self.target, tuple(self.clues), self.summer_weight, self.min_weeks, self.groups, step, use_weather)
         if key not in snap.cache:
             past = {}
             for name, location in CODES.items():
@@ -61,7 +61,8 @@ class TreeGrowth(RidgeGrowth):
                 rows = self.past_weeks(c, X, w, step)
                 if len(rows[1]) < self.min_weeks:
                     continue
-                known = np.isfinite(X[:-step]).all(axis=1) & np.isfinite(c.admissions[step:] - c.admissions[:-step])
+                s = self.series(c)
+                known = np.isfinite(X[:-step]).all(axis=1) & np.isfinite(s[step:] - s[:-step])
                 weeks = c.weeks[:-step][known]
                 F = self.features(snap, location, c.weeks, X, step, use_weather)[:-step][known]
                 past[location] = (*rows, (weeks.year - (weeks.month < 8)).to_numpy(), F)
@@ -83,6 +84,7 @@ class TreeGrowth(RidgeGrowth):
         c, X, w = self.inputs(snap, location)
         if not np.isfinite(X[-1]).all():
             raise ValueError(f"{location}: missing data in the latest weeks")
+        last = self.latest(c, location)
         out, use_weather = [], self.weather_level(snap, location)   # trees trained with the same weather as this week has
         for h in horizons:
             step = h + snap.weeks_to_reference
@@ -93,6 +95,6 @@ class TreeGrowth(RidgeGrowth):
             miss = yt - unseen[location]
             own = ridge(Xt, miss, wt, self.pull)
             now = self.features(snap, location, c.weeks[-1:], X[-1:], step, use_weather)
-            center = c.admissions[-1] + trees.predict(now)[0] + X[-1] @ own
+            center = last + trees.predict(now)[0] + X[-1] @ own
             out.append(center + weighted_quantiles(miss - Xt @ own, wt, LEVELS))
-        return np.maximum(np.expm1(np.array(out)), 0)
+        return self.to_values(np.array(out))

@@ -171,8 +171,32 @@ def test_history_finds_each_week_s_first_release():
 def test_submission_format():
     only_ny = {**load_config(), "locales": {k: False for k in CODES if k != "NY"}}
     t = build(only_ny, fake_history().snapshot(REF))
-    assert len(t) == 4 * 23 and set(t["location"]) == {"36"} and set(t["horizon"]) == {0, 1, 2, 3}
+    assert len(t) == 2 * 4 * 23 and set(t["location"]) == {"36"} and set(t["horizon"]) == {0, 1, 2, 3}
     assert (pd.to_datetime(t["target_end_date"]) - REF).dt.days.eq(7 * t["horizon"]).all()
+    a, e = t[t["target"] == ADMISSIONS], t[t["target"] == ER]
+    assert len(a) == len(e) == 4 * 23
+    assert all(isinstance(v, (int, np.integer)) for v in a["value"])                 # whole numbers for admissions
+    v = e["value"].to_numpy(dtype=float).reshape(4, 23)
+    assert ((v >= 0) & (v <= 1)).all() and (np.diff(v, axis=1) >= 0).all()           # shares, in increasing order
+    assert build({**only_ny, "submission": {**only_ny["submission"], "er_visits": False}}, fake_history().snapshot(REF))["target"].eq(ADMISSIONS).all()
+
+
+def test_er_forecast_does_not_change_admissions_and_skips_places_without_er():
+    only_ny = {**load_config(), "locales": {k: False for k in CODES if k != "NY"}}
+    with_er, without = build(only_ny, fake_history().snapshot(REF), er=True), build(only_ny, fake_history().snapshot(REF), er=False)
+    assert with_er[with_er["target"] == ADMISSIONS].reset_index(drop=True).equals(without)
+    snap = fake_history().snapshot(REF)
+    snap.er.loc[snap.er.index[-1], "36"] = np.nan                                     # no ER share for the latest week
+    t = build(only_ny, snap, er=True)
+    assert set(t["target"]) == {ADMISSIONS}
+
+
+def test_er_target_forecasts_the_er_share_near_its_latest_value():
+    snap = fake_history().snapshot(REF)
+    m = build_model(load_config(), "admissions_er")
+    from localeflu.submission import for_target
+    q = for_target(m, "er").forecast(snap, "36")
+    assert 0.3 < q[0, 11] / snap.er["36"].iloc[-1] < 3
 
 
 def test_config_is_valid_and_errors_are_clear():

@@ -20,7 +20,7 @@ class SharedStart(RidgeGrowth):
 
     def shared_weights(self, snap: Snapshot, step: int) -> np.ndarray:
         """One weight per clue, learned from every state's past known at this deadline. Worked out once per deadline."""
-        key = ("shared_start", tuple(self.clues), self.penalty, self.summer_weight, self.min_weeks, step)
+        key = ("shared_start", self.target, tuple(self.clues), self.penalty, self.summer_weight, self.min_weeks, step)
         if key not in snap.cache:
             XX, Xy = 0.0, 0.0
             for name, location in CODES.items():

@@ -5,7 +5,7 @@ A plain summary of the live model (`kawrydav-halfhalf`), as of December 2026. Co
 ## The task
 
 Every week, forecast each state's (plus DC, Puerto Rico and the US total) flu hospital admissions for the reference week and
-the 3 weeks after it (horizons 0-3). Each forecast is a range: 23 quantiles, from 1% to 99%. The CDC scores it with the
+the 3 weeks after it (horizons 0-3), and the share of ER visits that are for flu over the same weeks. Each forecast is a range: 23 quantiles, from 1% to 99%. The CDC scores it with the
 weighted interval score (WIS), in patient counts, so large states such as California and New York count most.
 
 ## Step by step, each Wednesday
@@ -52,6 +52,11 @@ weighted interval score (WIS), in patient counts, so large states such as Califo
      - The range comes from those out-of-sample misses.
    - **Average:** the two forecasts are averaged quantile by quantile, and their mistakes partly cancel.
 5. **Turn growth into counts.** Corrected newest week x predicted growth, for each quantile and horizon.
+5b. **ER visits too** (`er_visits = true` under `[submission]`). The same models, recipes and inputs (including corrected
+   admissions) are run a second time predicting growth of the ER flu share instead of admissions (each model's `target`
+   setting, `localeflu/submission.py: for_target`). Written as the hub target `wk inc flu prop ed visits`, shares 0-1.
+   Locations whose latest ER share is not reported (lately FL, SC; PR never) are left out of this part only.
+   Backtest on 2026-27 (Oct 10 - Dec 19): 2nd of 24 models by relative WIS (log 0.396 vs NAU-ABERT 0.389, CDC ensemble 0.408).
 6. **Submit** (`localeflu/weekly.py`, `localeflu/hub_pr.py`, `.github/workflows/weekly.yml`). A GitHub job runs on Wednesday,
    waits for the data, checks it, saves the CSV and opens a pull request to the CDC hub. Moved deadlines are listed under
    `[deadlines]` in `locales.toml`.

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import tomllib
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -10,7 +11,7 @@ import numpy as np
 import pandas as pd
 
 from .corrections import NewestWeek
-from .data import ADMISSIONS, WEEK, Snapshot
+from .data import ADMISSIONS, ER, WEEK, Snapshot
 from .locales import CODES
 from .models import MODELS
 from .scoring import LEVELS
@@ -74,31 +75,58 @@ def locale_models(config: dict) -> dict:
     return {k: build_model(config, v) for k, v in chosen.items() if v is not False}
 
 
-def build(config: dict, snap: Snapshot, horizons=(0, 1, 2, 3)) -> pd.DataFrame:
-    parts = []
+def for_target(model, target: str):
+    """The same model and settings, forecasting another series ("admissions" or "er")."""
+    if hasattr(model, "models"):   # an average: retarget each part
+        return replace(model, models=[for_target(m, target) for m in model.models])
+    return replace(model, target=target)
+
+
+def rows(snap: Snapshot, name: str, target: str, q: np.ndarray, horizons) -> pd.DataFrame:
+    return pd.concat([pd.DataFrame({
+        "reference_date": snap.reference_date.date(), "target": ER if target == "er" else ADMISSIONS, "horizon": h,
+        "location": CODES[name], "target_end_date": (snap.reference_date + h * WEEK).date(), "output_type": "quantile",
+        "output_type_id": LEVELS, "value": row}) for h, row in zip(horizons, q)], ignore_index=True)
+
+
+def build(config: dict, snap: Snapshot, horizons=(0, 1, 2, 3), er: bool | None = None) -> pd.DataFrame:
+    """Every locale's admissions forecast, and (if `er_visits` in [submission], or er=True) its ER-visit share forecast
+    from the same models and settings. A locale whose ER share is not reported is left out of that part only."""
+    er = config["submission"].get("er_visits", False) if er is None else er
+    adm, share, no_er = [], [], []
     for name, model in locale_models(config).items():
         try:
             q = model.forecast(snap, CODES[name], horizons)
         except ValueError as e:  # one state's data problem must not stop the others
             print(f"WARNING: {name} left out of the submission: {e}")
             continue
-        for h, row in zip(horizons, q):
-            parts.append(pd.DataFrame({
-                "reference_date": snap.reference_date.date(), "target": ADMISSIONS, "horizon": h, "location": CODES[name],
-                "target_end_date": (snap.reference_date + h * WEEK).date(), "output_type": "quantile",
-                "output_type_id": LEVELS, "value": np.round(row)}))   # the hub requires whole numbers; rounding keeps the order
-    if not parts:
+        adm.append(rows(snap, name, "admissions", np.round(q), horizons))   # the hub requires whole numbers; rounding keeps the order
+        if er:
+            try:
+                share.append(rows(snap, name, "er", np.round(for_target(model, "er").forecast(snap, CODES[name], horizons), 6), horizons))
+            except ValueError:
+                no_er.append(name)
+    if not adm:
         raise ValueError("No locale could be forecast")
-    table = pd.concat(parts, ignore_index=True)
+    if no_er:
+        print(f"No ER visit forecast (ER share not reported lately): {', '.join(no_er)}")
+    table = pd.concat(adm, ignore_index=True)
     check(table)
-    return table.astype({"value": "int64"})   # written as 95, not 95.0
+    table = table.astype({"value": "int64"}).astype({"value": object})   # written as 95, not 95.0
+    if share:
+        s = pd.concat(share, ignore_index=True)
+        check(s, whole=False)
+        table = pd.concat([table, s.astype({"value": object})], ignore_index=True)
+    return table
 
 
-def check(t: pd.DataFrame) -> None:
-    v = t["value"].to_numpy().reshape(-1, len(LEVELS))
+def check(t: pd.DataFrame, whole: bool = True) -> None:
+    v = t["value"].to_numpy(dtype=float).reshape(-1, len(LEVELS))
     if not np.isfinite(v).all() or (v < 0).any():
         raise ValueError("Forecast has missing or negative values")
     if (np.diff(v, axis=1) < 0).any():
         raise ValueError("Quantiles are not in increasing order")
-    if (v != np.round(v)).any():
+    if not whole and (v > 1).any():
+        raise ValueError("ER visit shares must be between 0 and 1")
+    if whole and (v != np.round(v)).any():
         raise ValueError("The hub requires whole numbers of admissions")

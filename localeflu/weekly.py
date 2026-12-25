@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .data import WEEK, History, Snapshot
+from .data import ADMISSIONS, WEEK, History, Snapshot
 from .locales import CODES
 
 CODES_TO_NAME = {v: k for k, v in CODES.items()}
@@ -43,13 +43,13 @@ def problems(config: dict, snap: Snapshot, table: pd.DataFrame) -> list[str]:
                    "their trees left it out")
     for name in locale_models(config):
         loc = CODES[name]
-        rows = table[(table["location"] == loc) & (table["output_type_id"] == 0.5)]
+        rows = table[(table["location"] == loc) & (table["output_type_id"] == 0.5) & (table["target"] == ADMISSIONS)]
         if rows.empty:
             out.append(f"{name}: no forecast")
             continue
         if loc in er and np.isnan(er[loc].iloc[-1]) and np.isfinite(er[loc].iloc[-2]):
             out.append(f"{name}: the latest ER visits are missing")
-        last, first = adm[loc].iloc[-1], rows.sort_values("horizon")["value"].iloc[0]   # newest week, as corrected
+        last, first = adm[loc].iloc[-1], float(rows.sort_values("horizon")["value"].iloc[0])   # newest week, as corrected
         if last >= 30 and not last / 3 <= first <= last * 3:
             out.append(f"{name}: forecast of {first:.0f} is far from the latest count of {last:.0f}")
     return out

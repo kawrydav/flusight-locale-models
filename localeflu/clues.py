@@ -30,6 +30,9 @@ def two_weeks(x: np.ndarray) -> list[np.ndarray]:
     return [growth(x), growth(x, 2) - growth(x)]
 
 
+ER_OFFSET = 1e-4   # ER shares are kept as log(share + ER_OFFSET)
+
+
 @dataclass
 class Context:
     weeks: pd.DatetimeIndex
@@ -41,7 +44,7 @@ class Context:
     def build(cls, snap: Snapshot, location: str) -> "Context":
         a = snap.admissions
         er = snap.er[location].reindex(a.index) if location in snap.er else pd.Series(np.nan, a.index)
-        return cls(a.index, log_counts(a[location].to_numpy()), log_counts(a["US"].to_numpy()), np.log(er.to_numpy() + 1e-4))
+        return cls(a.index, log_counts(a[location].to_numpy()), log_counts(a["US"].to_numpy()), np.log(er.to_numpy() + ER_OFFSET))
 
 
 @clue

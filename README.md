@@ -1,6 +1,6 @@
 # Flu forecasts from locale-specific models
 
-Weekly forecasts of flu hospital admissions for the [CDC FluSight challenge](https://github.com/cdcepi/FluSight-forecast-hub).
+Weekly forecasts of flu hospital admissions, and of the share of ER visits that are for flu, for the [CDC FluSight challenge](https://github.com/cdcepi/FluSight-forecast-hub).
 Instead of one model for the whole country, each locale (a state, DC, Puerto Rico or the US) is mapped to its own model,
 and the results are combined into a single submission.
 

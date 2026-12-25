@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .data import WEEK, History
+from .data import ADMISSIONS, WEEK, History
 from .locales import CODES
 from .scoring import LEVELS
 from .submission import ROOT, build, correction
@@ -28,7 +28,7 @@ def season_weeks(season: int) -> tuple[pd.Timestamp, pd.Timestamp]:
 
 def _tidy(t: pd.DataFrame, source: str) -> pd.DataFrame:
     """One row per (reference_date, location, horizon) with the 5%, 25%, 50%, 75% and 95% levels."""
-    t = t[t["output_type"] == "quantile"].assign(level=lambda x: x["output_type_id"].astype(float).round(3))
+    t = t[(t["output_type"] == "quantile") & (t["target"] == ADMISSIONS)].assign(level=lambda x: x["output_type_id"].astype(float).round(3))
     t = t[t["level"].isin(list(Q))]
     w = t.pivot_table(index=["reference_date", "location", "horizon"], columns="level", values="value").rename(columns=Q)
     return w.reset_index().assign(source=source)
@@ -61,7 +61,7 @@ def replay(config: dict, history: History, season: int) -> pd.DataFrame:
             if snap.weeks_to_reference != 1:
                 continue
             print(f"replaying {d.date()}", flush=True)
-            build(config, snap).assign(reference_date=d).to_csv(path, index=False)
+            build(config, snap, er=False).assign(reference_date=d).to_csv(path, index=False)
         tables.append(pd.read_csv(path, dtype={"location": str, "output_type_id": str}, parse_dates=["reference_date"]))
     return _tidy(pd.concat(tables), "replay") if tables else pd.DataFrame()
 

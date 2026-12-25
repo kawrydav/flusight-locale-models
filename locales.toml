@@ -4,6 +4,7 @@
 team = "kawrydav"          # the names used in the CDC hub: model-output/kawrydav-halfhalf
 model = "halfhalf"        # (each at most 16 letters, digits or underscores)
 fork = "kawrydav/FluSight-forecast-hub"   # pull requests to the hub come from this fork; hub/<team>-<model>.yml is the metadata
+er_visits = true          # also forecast the share of ER visits for flu, with the same models and settings (hub target "wk inc flu prop ed visits")
 
 # --- Moved deadlines ---
 # Forecasts are due at 11 PM Eastern on the Wednesday before the reference date, unless the CDC moves it (holidays).
