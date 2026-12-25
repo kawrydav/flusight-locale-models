@@ -60,6 +60,8 @@ weighted interval score (WIS), in patient counts, so large states such as Califo
 
 - **New York** uses `half_and_half_own_past`: the regression half learns only from NY's own past, because shared weights did
   worse in all four seasons.
+- **California** uses the same recipe as New York: never worse in 2023-24 to 2025-26 (patient counts), and 2.8% better on
+  2026-27, which was held back to check (switched December 25, 2026).
 - **US total** uses `admissions_er`: a regression on its own past only.
 
 ## Same or different per state?

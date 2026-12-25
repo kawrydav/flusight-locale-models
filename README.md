@@ -4,7 +4,7 @@ Weekly forecasts of flu hospital admissions for the [CDC FluSight challenge](htt
 Instead of one model for the whole country, each locale (a state, DC, Puerto Rico or the US) is mapped to its own model,
 and the results are combined into a single submission.
 
-**Status:** early. All states use the same default recipe, an average of a regression and decision trees; New York and the US total differ slightly. Submitted to the CDC hub as `kawrydav-halfhalf` from 2026-12-26.
+**Status:** early. All states use the same default recipe, an average of a regression and decision trees; New York, California and the US total differ slightly. Submitted to the CDC hub as `kawrydav-halfhalf` from 2026-12-26.
 
 ## How it fits together
 

@@ -69,4 +69,5 @@ recipe = "half_and_half"
 
 [locales]
 NY = "half_and_half_own_past"    # its regression did worse with shared weights in all four seasons, 2023-24 to 2026-27
+CA = "half_and_half_own_past"    # never worse in 2023-24 to 2025-26 (counts), and 2.8% better on 2026-27, held back to check
 US = "admissions_er"    # the national total does not behave like one more state, so it learns only from its own past
