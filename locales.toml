@@ -23,6 +23,8 @@ cutoff = 3.0
 min_weeks = 20
 
 # --- Recipes: a model plus its settings, reusable by any number of locales ---
+# er_burden (flu so far this season, from ER visits) added 2026-12-25: 2023-26 0.995 (log) / 0.975 (counts) vs without,
+# 2026-27 held back to check 0.961 / 0.981, 43 of 52 states better.
 
 [recipes.admissions_only]
 model = "ridge_growth"
@@ -31,20 +33,20 @@ clues = ["admissions_growth", "admissions_level", "national_growth", "season"]
 [recipes.admissions_er]
 model = "ridge_growth"
 clues = ["admissions_growth", "admissions_level", "national_growth", "season",
-         "er_growth", "er_vs_admissions", "er_level"]
+         "er_growth", "er_vs_admissions", "er_level", "er_burden"]
 
 # The same clues, but each state starts from weights learned on all states together, and adjusts them to its own past.
 [recipes.shared_start]
 model = "shared_start"
 clues = ["admissions_growth", "admissions_level", "national_growth", "season",
-         "er_growth", "er_vs_admissions", "er_level"]
+         "er_growth", "er_vs_admissions", "er_level", "er_burden"]
 pull = 300.0    # how strongly a state is held to the shared weights: near 0 = on its own, very high = same as all others
 
 # Decision trees trained on all states together, then adjusted to each state.
 [recipes.trees]
 model = "trees"
 clues = ["admissions_growth", "admissions_level", "national_growth", "season",
-         "er_growth", "er_vs_admissions", "er_level"]
+         "er_growth", "er_vs_admissions", "er_level", "er_burden"]
 pull = 300.0    # how strongly a state is held to the trees' answer
 weather = true  # temperature and humidity vs normal (weather.py); left out for a state if its latest week is missing
 humidity_ahead = true   # also how humid the week ending on the reference date will be (Open-Meteo forecast); left out if missing

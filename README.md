@@ -70,7 +70,8 @@ Other locales are not affected. Differences of a few percent, or over a single s
 ## The recipes
 
 All of them predict how much admissions will grow, from recent growth in admissions and in the share of ER visits that are
-for flu, how high each one is, national growth, and the time of year.
+for flu, how high each one is, national growth, the time of year, and how much flu the state has had so far this season
+(`er_burden`, from ER visits; added December 25, 2026).
 
 - **`half_and_half` (default):** the average of `shared_start` and `trees`. Their mistakes partly cancel out.
 - **`shared_start`:** a ridge regression. It first learns one set of weights from all states together; each state starts from

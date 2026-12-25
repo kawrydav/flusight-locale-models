@@ -32,8 +32,10 @@ weighted interval score (WIS), in patient counts, so large states such as Califo
    | `er_growth` | 2 | ER flu share growth, latest week and the week before |
    | `er_vs_admissions` | 2 | ER growing faster or slower than admissions |
    | `er_level` | 1 | ER share high or low for the current admissions level |
+   | `er_burden` | 1 | flu so far this season: running total since August of the weekly ER flu %, log(1 + total) |
 
-   These are the 13 columns. The trees also get weather: last week's temperature and humidity vs normal, the target week's
+   These are the 14 columns (`er_burden` added December 25, 2026: a rough measure of how many people have already had flu
+   this season; 2023-26 0.995 log / 0.975 counts vs without, 2026-27 held back to check 0.961 / 0.981, 43 of 52 states better). The trees also get weather: last week's temperature and humidity vs normal, the target week's
    normal humidity, and the reference week's humidity vs normal (`localeflu/weather.py`).
 4. **Forecast growth with two models, then average them** (`half_and_half` in `locales.toml`). Both predict how much
    admissions will grow from the newest week to the target week, one model per horizon.

@@ -407,3 +407,13 @@ def test_hub_metadata_is_left_out_once_merged(tmp_path):
     (tmp_path / "2026-12-26-kawrydav-halfhalf.csv").write_bytes(b"x")
     hub_pr.submit(config, gh, datetime(2026, 12, 23, 15, tzinfo=EASTERN), folder=tmp_path)
     assert [p for (r, b, p) in gh.files if r.startswith("kawrydav")] == ["model-output/kawrydav-halfhalf/2026-12-26-kawrydav-halfhalf.csv"]
+
+
+def test_er_burden_adds_up_the_season_and_restarts_in_august():
+    weeks = pd.date_range("2025-06-07", periods=20, freq="7D")
+    share = np.full(20, 0.02); share[3] = np.nan                                     # 2% every week, one week missing
+    c = Context(weeks, np.zeros(20), np.zeros(20), np.log(share + 1e-4))
+    total = np.expm1(CLUES["er_burden"](c)[0])
+    aug = int(np.argmax(weeks.month == 8))
+    assert np.allclose(total[:aug], np.cumsum(np.nan_to_num(share[:aug] * 100)))     # running total of %, missing week counts 0
+    assert np.isclose(total[aug], 2.0)                                               # restarts with the first August week

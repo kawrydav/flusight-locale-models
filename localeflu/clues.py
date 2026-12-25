@@ -87,3 +87,12 @@ def er_level(c):
     """Are ER visits high or low for the current level of admissions?"""
     gap = c.er - c.admissions
     return [np.nan_to_num(gap - np.nanmean(gap))] if np.isfinite(gap).any() else [np.zeros(len(gap))]
+
+
+@clue
+def er_burden(c):
+    """How much flu the locale has had so far this season: running total since August of the weekly ER flu share (in %),
+    as log(1 + total). Weeks without ER data count 0."""
+    pct = np.nan_to_num((np.exp(c.er) - ER_OFFSET) * 100)
+    season = c.weeks.year - (c.weeks.month < 8)
+    return [np.log1p(pd.Series(pct).groupby(np.asarray(season)).cumsum().to_numpy())]
