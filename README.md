@@ -8,6 +8,8 @@ and the results are combined into a single submission.
 
 ## How it fits together
 
+A step-by-step summary of the algorithm is in [docs/how-it-works.md](docs/how-it-works.md).
+
 | File | What it does |
 |---|---|
 | `locales.toml` | Says which model forecasts which locale. **Edit this to refine a state.** |
