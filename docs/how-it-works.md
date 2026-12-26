@@ -57,6 +57,8 @@ weighted interval score (WIS), in patient counts, so large states such as Califo
      - The range comes from those out-of-sample misses.
    - **Quantile trees, `qtrees`** (`localeflu/models/quantile_trees.py`): LightGBM trees with the same inputs as `trees`, but one
      model per quantile level that predicts that level directly (all states together, no per-state step). Narrower ranges.
+     For trying out ideas there is a quick mode (`quick = true`): 7 levels are trained and the other 16 filled in. Backtest vs all 23:
+     quantile trees 1.004 (log) in 2023-26 and 1.001 in 2026-27, the blend 1.001 and 0.999. Submissions always train all 23.
    - **Flat line, `flat`** (`localeflu/models/flat.py`): the newest week carried forward, with a range from how much admissions
      changed over the same number of weeks in the past, pooled across states. Admissions only, no clues.
    - **Blend:** a weighted average, quantile by quantile: own-past regression 0.12, shared regression 0.23, trees 0.10,

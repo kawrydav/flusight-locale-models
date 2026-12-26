@@ -62,6 +62,7 @@ model = "average"
 average_of = ["admissions_er", "trees"]
 
 # Quantile trees: trees that predict each of the 23 quantiles directly (same clues and weather as the trees). Narrower ranges.
+# For quick tests: { recipe = "qtrees", quick = true } trains 7 of the 23 levels and fills in the rest. Not for submissions.
 [recipes.qtrees]
 model = "quantile_trees"
 clues = ["admissions_growth", "admissions_level", "national_growth", "season",

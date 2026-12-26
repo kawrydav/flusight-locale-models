@@ -1,6 +1,7 @@
 import io
 import urllib.error
 from datetime import datetime
+from statistics import NormalDist
 
 import numpy as np
 import pandas as pd
@@ -14,7 +15,7 @@ from localeflu.corrections import NewestWeek
 from localeflu.locales import CODES
 from localeflu.models import MODELS, trees
 from localeflu.models.ridge_growth import ridge, weighted_quantiles
-from localeflu.scoring import LEVELS, wis
+from localeflu.scoring import LEVELS, QUICK_LEVELS, fill_levels, wis
 from localeflu.submission import build, build_model, hub_models, load_config, locale_models
 
 REF = pd.Timestamp("2026-01-10")
@@ -424,3 +425,25 @@ def test_er_burden_adds_up_the_season_and_restarts_in_august():
     aug = int(np.argmax(weeks.month == 8))
     assert np.allclose(total[:aug], np.cumsum(np.nan_to_num(share[:aug] * 100)))     # running total of %, missing week counts 0
     assert np.isclose(total[aug], 2.0)                                               # restarts with the first August week
+
+
+def test_filling_in_levels_keeps_the_trained_ones_and_the_order():
+    q = np.array([[0., 1, 5, 6, 9, 30, 31], [2.] * 7])
+    full = fill_levels(q)
+    assert full.shape == (2, 23) and np.allclose(full[:, np.isin(LEVELS, QUICK_LEVELS)], q) and (np.diff(full, axis=1) >= -1e-12).all()
+    z = np.array([NormalDist().inv_cdf(float(a)) for a in LEVELS])
+    assert np.allclose(fill_levels(z[np.isin(LEVELS, QUICK_LEVELS)]), z)   # a normal distribution comes back exactly
+
+
+def test_quick_quantile_trees_agree_with_the_full_ones_on_the_shared_middle(monkeypatch):
+    monkeypatch.setattr(np, "sort", np.asarray)   # unsorted, the levels trained in both modes are the same models
+    s = many_states()
+    full, quick = (build_model(load_config(), {"recipe": "qtrees", "quick": k}).forecast(s, "36", (1,))[0] for k in (False, True))
+    assert np.allclose(full[LEVELS == .5], quick[LEVELS == .5])
+
+
+def test_nothing_submitted_uses_quick_mode():
+    def parts(m):
+        return [m] + [p for x in getattr(m, "models", []) for p in parts(x)]
+    models = [p for m in [m for c in hub_models(load_config()) for m in locale_models(c).values()] for p in parts(m)]
+    assert any(hasattr(p, "quick") for p in models) and not any(getattr(p, "quick", False) for p in models)
