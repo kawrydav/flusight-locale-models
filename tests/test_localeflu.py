@@ -459,7 +459,7 @@ def test_newest_week_is_raised_by_the_share_of_hospitals_missing():
     weeks = pd.date_range("2025-10-04", periods=8, freq="7D")
     now = pd.DataFrame({"36": [100.] * 8, "06": [200.] * 8, "42": [50.] * 8, "39": [50.] * 8, "17": [100.] * 8, "US": [500.] * 8}, index=weeks)
     counts = pd.DataFrame({"week": weeks[-1], "location": ["36", "06", "42", "39", "17"], "admissions": [100, 200, 50, 50, 99],
-                           "hospitals": [40, 110, 20, 0, 10], "usual": [80, 100, 20, 20, 20]})
+                           "hospitals": [40, 110, 20, 0, 10], "usual": [80, 100, 20, 20, 20], "weeks_old": 0})
     f = hospitals.factors(counts, now.iloc[-1])
     assert f.to_dict() == {"36": 2., "06": 1., "42": 1.}      # never lowered; none reporting, or counts of another release: left out
     table = pd.DataFrame({"revision": np.log1p(110) - np.log1p(100), "source": "all states"}, index=now.columns)
@@ -478,14 +478,26 @@ def test_hospital_counts_come_from_the_newest_week_and_the_usual_ones_before():
     weeks = pd.date_range("2026-11-14", periods=6, freq="7D")
     raw = pd.DataFrame({"weekendingdate": weeks.strftime("%Y-%m-%dT00:00:00.000"), "jurisdiction": "NY", hospitals.ADMISSIONS: "7.0",
                         hospitals.HOSPITALS: ["80", "82", "84", "86", "10", "40"]})
-    row, = hospitals.summary(raw).to_dict("records")
+    before, row = hospitals.summary(raw).to_dict("records")
+    assert before["week"] == weeks[-2] and before["hospitals"] == 10 and before["usual"] == 83 and (before["weeks_old"], row["weeks_old"]) == (1, 0)
     assert {k: row[k] for k in ("week", "location", "admissions", "hospitals", "usual")} == {
         "week": weeks[-1], "location": "36", "admissions": 7.0, "hospitals": 40, "usual": 83.0}
     assert hospitals.factors(hospitals.summary(raw), pd.Series({"36": 7.}, name=weeks[-1])).to_dict() == {"36": 83 / 40}   # no beds known
     raw[hospitals.BEDS] = ["800", "820", "840", "860", "100", "750"]                                # the missing hospitals are small
-    row, = hospitals.summary(raw).to_dict("records")
+    before, row = hospitals.summary(raw).to_dict("records")
     assert row["beds"] == 750 and row["usual_beds"] == 830
     assert hospitals.factors(hospitals.summary(raw), pd.Series({"36": 7.}, name=weeks[-1])).to_dict() == {"36": 830 / 750}
+
+
+def test_second_week_is_raised_by_its_own_counts_and_nothing_else_changes():
+    weeks = pd.date_range("2025-10-04", periods=8, freq="7D")
+    now = pd.DataFrame({"36": [100.] * 8, "06": [300.] * 8, "US": [400.] * 8}, index=weeks)
+    counts = pd.DataFrame({"week": weeks[-2], "location": ["36", "06"] * 2, "admissions": [100, 300] * 2, "hospitals": [40, 100, 80, 100],
+                           "usual": [80, 100, 100, 100], "weeks_old": [0, 0, 1, 1]})
+    f = hospitals.factors(counts, now.iloc[-2], weeks_old=1)
+    out = NewestWeek(by_hospitals=True, second_week=True).raise_second_week(now, f)
+    assert out.iloc[-2].to_dict() == {"36": 125., "06": 300., "US": 425.}     # its counts one week later, not those of its first release
+    assert (out.drop(weeks[-2]) == now.drop(weeks[-2])).all().all() and NewestWeek(by_hospitals=True).raise_second_week(now, f) is now
 
 
 def test_an_update_after_the_first_pull_request_was_merged_restarts_the_branch():

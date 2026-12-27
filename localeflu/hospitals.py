@@ -28,7 +28,7 @@ WEEK = pd.Timedelta(weeks=1)
 
 
 def update(folder: Path, tries: int = 4) -> None:
-    """Download the newest week's counts and each place's usual count."""
+    """Download the two newest weeks' counts and each place's usual count."""
     since = (pd.Timestamp.now() - 12 * WEEK).date()
     query = urllib.parse.urlencode({"$select": f"weekendingdate,jurisdiction,{ADMISSIONS},{HOSPITALS},{BEDS}",
                                     "$where": f"weekendingdate>='{since}'", "$limit": 5000})
@@ -45,29 +45,30 @@ def update(folder: Path, tries: int = 4) -> None:
 
 
 def summary(raw: pd.DataFrame) -> pd.DataFrame:
-    """The newest week, one row per place: first number, hospitals reporting and their beds, and the usual number of both
+    """The two newest weeks (weeks_old 0 and 1), one row per place: admissions, hospitals reporting and their beds, and the usual number of both
     (the median of the weeks 2 to 5 before, by when nearly all reports are in)."""
     t = raw.assign(week=pd.to_datetime(raw["weekendingdate"]).dt.normalize(), location=raw["jurisdiction"].map(CODES),
                    admissions=pd.to_numeric(raw[ADMISSIONS]), hospitals=pd.to_numeric(raw[HOSPITALS]),
                    beds=pd.to_numeric(raw[BEDS]) if BEDS in raw else np.nan).dropna(subset=["location"])
     newest = t["week"].max()
     usual = t[t["week"].between(newest - 5 * WEEK, newest - 2 * WEEK)].groupby("location")[["hospitals", "beds"]].median()
-    out = t[t["week"] == newest].assign(usual=lambda x: x["location"].map(usual["hospitals"]), usual_beds=lambda x: x["location"].map(usual["beds"]))
-    return out[["week", "location", "admissions", "hospitals", "usual", "beds", "usual_beds"]].dropna(subset=["admissions", "hospitals", "usual"])
+    out = t[t["week"] >= newest - WEEK].assign(weeks_old=lambda x: (newest - x["week"]).dt.days // 7,
+                                               usual=lambda x: x["location"].map(usual["hospitals"]), usual_beds=lambda x: x["location"].map(usual["beds"]))
+    return out[["week", "location", "admissions", "hospitals", "usual", "beds", "usual_beds", "weeks_old"]].dropna(subset=["admissions", "hospitals", "usual"])
 
 
 def load(folder: Path) -> pd.DataFrame:
     parts = [pd.read_csv(p, dtype={"location": str}, parse_dates=["week"]) for p in (PAST, folder / LIVE) if p.exists()]
-    return pd.concat(parts).drop_duplicates(["week", "location"], keep="last")
+    return pd.concat(parts).drop_duplicates(["week", "location", "weeks_old"], keep="last")
 
 
-def factors(table: pd.DataFrame | None, newest: pd.Series) -> pd.Series:
-    """What to multiply each place's newest number by: usual beds / beds of the hospitals reporting (without beds: the same with
+def factors(table: pd.DataFrame | None, newest: pd.Series, weeks_old: int = 0) -> pd.Series:
+    """What to multiply each place's number by, for the newest week (weeks_old 0) or the one before (1): usual beds / beds of the hospitals reporting (without beds: the same with
     the number of hospitals), never below 1.
-    newest: the published numbers. A place is left out if the counts belong to another release (its number differs)."""
+    newest: that week's published numbers. A place is left out if the counts belong to another release (its number differs)."""
     if table is None:
         return pd.Series(dtype=float)
-    t = table[table["week"] == newest.name].set_index("location")
+    t = table[(table["week"] == newest.name) & (table["weeks_old"] == weeks_old)].set_index("location")
     t = t[(t["hospitals"] > 0) & (t["usual"] > 0) & (t["admissions"] == newest.reindex(t.index))]
     factor = t["usual"] / t["hospitals"]
     if "beds" in t:

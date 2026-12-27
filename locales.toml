@@ -22,6 +22,8 @@ newest_week = true
 # Added 2026-12-27: raise the number by the share of beds in hospitals that have not reported yet (hospitals.py). Typical flu miss (log) on
 # first published numbers, 102 weeks Dec 2024 - Nov 2026, counting hospitals -> beds: states 0.078 -> 0.065, US 0.036 -> 0.022. Without either: the typical revision.
 by_hospitals = true
+# Added 2026-12-27: the same for the week before. Typical miss 0.064 -> 0.056 in the states, 0.045 -> 0.024 for the US (70 releases, counting hospitals).
+second_week = true
 cutoff = 3.0
 min_weeks = 20
 

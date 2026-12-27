@@ -144,7 +144,8 @@ class History:
         if correction is None:
             return Snapshot(ref, adm, er, bool(recent), weather=w)
         first, released = self.first_releases()
-        published = adm.iloc[-1]
+        published, before = adm.iloc[-1], adm.iloc[-2]
+        adm = correction.raise_second_week(adm, hospitals.factors(self.hospitals, before, weeks_old=1))
         table = correction.table(first, released, adm, deadline)
         table = correction.use_hospitals(adm, table, hospitals.factors(self.hospitals, published))
         return Snapshot(ref, correction.apply(adm, table), er, bool(recent), revisions=table, weather=w)
