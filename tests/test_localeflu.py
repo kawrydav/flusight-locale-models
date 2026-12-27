@@ -479,7 +479,13 @@ def test_hospital_counts_come_from_the_newest_week_and_the_usual_ones_before():
     raw = pd.DataFrame({"weekendingdate": weeks.strftime("%Y-%m-%dT00:00:00.000"), "jurisdiction": "NY", hospitals.ADMISSIONS: "7.0",
                         hospitals.HOSPITALS: ["80", "82", "84", "86", "10", "40"]})
     row, = hospitals.summary(raw).to_dict("records")
-    assert row == {"week": weeks[-1], "location": "36", "admissions": 7.0, "hospitals": 40, "usual": 83.0}
+    assert {k: row[k] for k in ("week", "location", "admissions", "hospitals", "usual")} == {
+        "week": weeks[-1], "location": "36", "admissions": 7.0, "hospitals": 40, "usual": 83.0}
+    assert hospitals.factors(hospitals.summary(raw), pd.Series({"36": 7.}, name=weeks[-1])).to_dict() == {"36": 83 / 40}   # no beds known
+    raw[hospitals.BEDS] = ["800", "820", "840", "860", "100", "750"]                                # the missing hospitals are small
+    row, = hospitals.summary(raw).to_dict("records")
+    assert row["beds"] == 750 and row["usual_beds"] == 830
+    assert hospitals.factors(hospitals.summary(raw), pd.Series({"36": 7.}, name=weeks[-1])).to_dict() == {"36": 830 / 750}
 
 
 def test_an_update_after_the_first_pull_request_was_merged_restarts_the_branch():

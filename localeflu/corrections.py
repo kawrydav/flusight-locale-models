@@ -4,8 +4,8 @@ Each state's typical revision is learned from older weeks, comparing the first p
 as it stands at the deadline. A state uses its own typical revision only when it has been clearly and consistently
 different from the all-state one; otherwise it uses the all-state one.
 
-Where the CDC's count of hospitals reporting is known (see hospitals.py), it is used instead: if 38 of the usual 80 hospitals have
-reported, the number is multiplied by 80/38.
+Where the CDC's counts of the hospitals reporting and their beds are known (see hospitals.py), they are used instead: if the hospitals
+that have reported have half of the usual beds, the number is doubled.
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ class NewestWeek:
     min_weeks: int = 20         # a state needs at least this many to use its own revision
     cutoff: float = 2.0         # ... and its average must differ from the all-state one by this many standard errors
     summer_weight: float = 0.3  # June-August weeks count this much
-    by_hospitals: bool = False  # use the number of hospitals reporting, where known
+    by_hospitals: bool = False  # use the hospitals reporting and their beds, where known
 
     def table(self, first: pd.DataFrame, released: pd.DataFrame, now: pd.DataFrame, deadline) -> pd.DataFrame:
         """first: first published value of each week (rows) and location (columns); released: when it was published;

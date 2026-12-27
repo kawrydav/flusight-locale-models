@@ -19,9 +19,9 @@ weighted interval score (WIS), in patient counts, so large states such as Califo
    Also downloaded: daily temperature and humidity at each state's population center (NASA POWER), and Open-Meteo's humidity
    forecast for the rest of the reference week.
 2. **Fix the newest week** (`localeflu/corrections.py`). The CDC's first number for a week is usually revised up later, as
-   late hospitals report. The CDC also publishes how many hospitals have reported (`localeflu/hospitals.py`), so each state's number is
-   multiplied by usual hospitals / hospitals reporting: x 80/38 if 38 of the usual 80 have. It is never lowered. "Usual" is the median
-   of the weeks 2 to 5 before. The US number is raised by as much as all the states' numbers together.
+   late hospitals report. The CDC also publishes how many beds the hospitals that have reported have (`localeflu/hospitals.py`), so each
+   state's number is multiplied by usual beds / beds reporting: doubled if half of the usual beds are missing. It is never lowered. "Usual"
+   is the median of the weeks 2 to 5 before. Where beds are not known, the number of hospitals is used the same way. The US number is raised by as much as all the states' numbers together.
    Where the counts are missing or belong to another release, the location's typical revision is used instead:
    - The revision is learned on older, settled weeks, at least 4 weeks old and up to 130 weeks back. June-August weeks count 0.3.
    - Each state uses the all-state revision, unless it has 20+ settled weeks and differs from it by 3+ standard errors.

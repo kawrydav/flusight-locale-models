@@ -118,10 +118,11 @@ The CDC's first number for a week is often revised later, usually upward (since 
 within one or two weeks). Before forecasting, the newest week is raised to an estimate of its final value
 (`localeflu/corrections.py`, settings under `[correction]` in `locales.toml`).
 
-**By hospitals reporting** (`by_hospitals`, since December 27, 2026). The CDC publishes how many hospitals have reported so far. Each state's
-number is multiplied by usual hospitals / hospitals reporting, and the US number is raised by as much as all the states' together
-(`localeflu/hospitals.py`). Judged only against the final numbers (April 2025 - July 2026), the typical miss fell from 0.124 to 0.101 on
-the log scale in the states, and from 0.082 to 0.028 for the US (December 2024 - July 2026).
+**By beds reporting** (`by_hospitals`, since December 27, 2026). The CDC publishes how many hospitals have reported so far and how many beds
+they have. Each state's number is multiplied by usual beds / beds reporting, and the US number is raised by as much as all the states'
+together (`localeflu/hospitals.py`). Where beds are not known, as in the backtests of past weeks, hospitals are counted instead. Judged only
+against the final numbers (102 weeks, December 2024 - November 2026, CDC's first published numbers), the typical miss on the log scale was
+0.094 as reported, 0.078 counting hospitals and 0.065 counting beds in the states, and 0.078, 0.036 and 0.022 for the US.
 
 **By typical revision**, where those counts are missing:
 
