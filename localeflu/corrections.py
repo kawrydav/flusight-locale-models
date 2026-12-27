@@ -3,6 +3,9 @@
 Each state's typical revision is learned from older weeks, comparing the first published number with the number
 as it stands at the deadline. A state uses its own typical revision only when it has been clearly and consistently
 different from the all-state one; otherwise it uses the all-state one.
+
+Where the CDC's count of hospitals reporting is known (see hospitals.py), it is used instead: if 38 of the usual 80 hospitals have
+reported, the number is multiplied by 80/38.
 """
 from __future__ import annotations
 
@@ -21,6 +24,7 @@ class NewestWeek:
     min_weeks: int = 20         # a state needs at least this many to use its own revision
     cutoff: float = 2.0         # ... and its average must differ from the all-state one by this many standard errors
     summer_weight: float = 0.3  # June-August weeks count this much
+    by_hospitals: bool = False  # use the number of hospitals reporting, where known
 
     def table(self, first: pd.DataFrame, released: pd.DataFrame, now: pd.DataFrame, deadline) -> pd.DataFrame:
         """first: first published value of each week (rows) and location (columns); released: when it was published;
@@ -40,6 +44,23 @@ class NewestWeek:
         own = (w.sum() >= self.min_weeks) & ((mean - overall).abs() >= self.cutoff * se)
         return pd.DataFrame({"revision": np.where(own, mean, overall), "source": np.where(own, "own", "all states"),
                              "own_average": mean, "weeks": w.sum()}).fillna({"revision": overall})
+
+    def use_hospitals(self, now: pd.DataFrame, table: pd.DataFrame, factor: pd.Series, skip=()) -> pd.DataFrame:
+        """The same table with revisions from the hospitals reporting (`factor`, by location) where known. The US number is raised by
+        as much as all the states' numbers together. skip: states whose newest number is a stand-in already."""
+        if not self.by_hospitals:
+            return table
+        last, out = now.iloc[-1].clip(lower=0), table.copy()
+        states = [c for c in now.columns if c != "US" and np.isfinite(last[c])]
+        known = [c for c in states if c in factor.index and c not in skip]
+        if not known:
+            return out
+        for c in known:
+            out.loc[c, "revision"], out.loc[c, "source"] = np.log1p(last[c] * factor[c]) - np.log1p(last[c]), "hospitals"
+        if "US" in out.index and len(known) >= 0.8 * len(states) and last[states].sum() > 0:
+            up = np.expm1(np.log1p(last[states]) + out.loc[states, "revision"]).sum() / last[states].sum()
+            out.loc["US", "revision"], out.loc["US", "source"] = np.log1p(last["US"] * up) - np.log1p(last["US"]), "hospitals"
+        return out
 
     def apply(self, now: pd.DataFrame, table: pd.DataFrame) -> pd.DataFrame:
         out = now.copy()

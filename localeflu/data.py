@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import weather
+from . import hospitals, weather
 
 DATA = Path(__file__).resolve().parents[1] / "data"
 HUB = "https://raw.githubusercontent.com/cdcepi/FluSight-forecast-hub/main/"
@@ -46,6 +46,11 @@ def update(folder: Path = DATA) -> Path:
     pd.read_parquet(tmp, columns=["as_of"])  # fails here, before replacing the old file, if the download is broken
     tmp.replace(path)
     try:
+        hospitals.update(folder)
+    except Exception as e:   # the newest week is then corrected by the typical past revision
+        (folder / hospitals.LIVE).unlink(missing_ok=True)
+        print(f"WARNING: hospital counts download failed: {e}")
+    try:
         weather.update(folder)
     except Exception as e:   # the forecast can go ahead without it; the trees then leave weather out
         print(f"WARNING: weather download failed: {e}")
@@ -75,8 +80,11 @@ class Snapshot:
 
 class History:
     """All releases of the hub's data, with a lookup by forecast date."""
+    hospitals: pd.DataFrame | None = None   # hospitals reporting, see hospitals.py
 
-    def __init__(self, table: pd.DataFrame, daily_weather: pd.DataFrame | None = None, forecast: pd.DataFrame | None = None):
+    def __init__(self, table: pd.DataFrame, daily_weather: pd.DataFrame | None = None, forecast: pd.DataFrame | None = None,
+                 hospitals_reporting: pd.DataFrame | None = None):
+        self.hospitals = hospitals_reporting
         t = table.assign(week=pd.to_datetime(table["target_end_date"]), as_of=pd.to_datetime(table["as_of"]))
         self.admissions, self.er = self._releases(t, ADMISSIONS), self._releases(t, ER)
         self.weather = (weather.weekly(daily_weather, forecast) | {"normals": weather.normals()}
@@ -88,7 +96,8 @@ class History:
         if not path.exists():
             raise SystemExit("No data yet. Run: python -m localeflu update")
         w, f = folder / "weather.parquet", folder / "weather-forecast.parquet"
-        return cls(pd.read_parquet(path), pd.read_parquet(w) if w.exists() else None, pd.read_parquet(f) if f.exists() else None)
+        return cls(pd.read_parquet(path), pd.read_parquet(w) if w.exists() else None, pd.read_parquet(f) if f.exists() else None,
+                   hospitals.load(folder))
 
     @staticmethod
     def _releases(t: pd.DataFrame, target: str) -> dict[pd.Timestamp, pd.DataFrame]:
@@ -135,7 +144,9 @@ class History:
         if correction is None:
             return Snapshot(ref, adm, er, bool(recent), weather=w)
         first, released = self.first_releases()
+        published = adm.iloc[-1]
         table = correction.table(first, released, adm, deadline)
+        table = correction.use_hospitals(adm, table, hospitals.factors(self.hospitals, published))
         return Snapshot(ref, correction.apply(adm, table), er, bool(recent), revisions=table, weather=w)
 
 

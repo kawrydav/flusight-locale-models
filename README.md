@@ -116,18 +116,27 @@ A backtest of every locale takes a few minutes, mostly for the trees.
 
 The CDC's first number for a week is often revised later, usually upward (since fall 2024 by a median of about 7%, mostly
 within one or two weeks). Before forecasting, the newest week is raised to an estimate of its final value
-(`localeflu/corrections.py`, settings under `[correction]` in `locales.toml`):
+(`localeflu/corrections.py`, settings under `[correction]` in `locales.toml`).
+
+**By hospitals reporting** (`by_hospitals`, since December 27, 2026). The CDC publishes how many hospitals have reported so far. Each state's
+number is multiplied by usual hospitals / hospitals reporting, and the US number is raised by as much as all the states' together
+(`localeflu/hospitals.py`). Judged only against the final numbers (April 2025 - July 2026), the typical miss fell from 0.124 to 0.101 on
+the log scale in the states, and from 0.082 to 0.028 for the US (December 2024 - July 2026).
+
+**By typical revision**, where those counts are missing:
 
 - Each week, every location's typical revision is measured on older, settled weeks, using only releases published by the deadline.
 - A location uses its own typical revision if it has at least 20 settled weeks and differs from the all-state revision by at
   least 3 standard errors (`cutoff`); otherwise it uses the all-state revision. This is rechecked every week.
 
-In backtests, this lowered error by about 2% on the log scale and 0.6% on patient counts (4% one week ahead), and helped in 51 of
+In backtests, the typical revision lowered error by about 2% on the log scale and 0.6% on patient counts (4% one week ahead), and helped in 51 of
 53 locales. The cutoff was picked after comparing a few on these same weeks; 2 and 3 scored almost the same.
 
 ## Data sources and credit
 
 - **Flu admissions and ER visits:** the CDC FluSight hub's target data (CDC's NHSN and NSSP), downloaded each week and not stored here. US federal data, in the public domain.
+- **Hospitals reporting:** CDC's NHSN data ([mpgq-jmmr](https://data.cdc.gov/d/mpgq-jmmr)), in the public domain. Past releases
+  (`hospitals-reporting.csv`) come from the copies kept by Carnegie Mellon's Delphi group, also public domain.
 - **Weather:** The data was obtained from the National Aeronautics and Space Administration (NASA) Langley Research Center's
   Prediction Of Worldwide Energy Resources (POWER) project, funded through the NASA Earth Science Division. The data was obtained from the POWER
   Project's Daily API (version v2.10.6), downloaded at each run. `weather-normals.csv` (2005-2019 averages) was computed from it in December 2026.

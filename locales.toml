@@ -19,6 +19,9 @@ er_visits = true          # also forecast the share of ER visits for flu, with t
 # over at least `min_weeks` settled weeks; otherwise it uses the all-state one. Rechecked every week.
 [correction]
 newest_week = true
+# Added 2026-12-27: raise the number by the share of hospitals that have not reported yet (hospitals.py). Typical miss of the newest number
+# 0.124 -> 0.101 (log) in the states, 0.082 -> 0.028 for the US, latest releases of Dec 2024 - Aug 2026. Without counts: the typical revision.
+by_hospitals = true
 cutoff = 3.0
 min_weeks = 20
 

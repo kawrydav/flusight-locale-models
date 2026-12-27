@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from localeflu import data, weekly
+from localeflu import data, hospitals, hub_pr, weekly
 from localeflu.clues import CLUES, Context
 from localeflu.data import ADMISSIONS, ER, History
 from localeflu import weather
@@ -356,7 +356,13 @@ class FakeGitHub:
             self.files[("cdcepi/FluSight-forecast-hub", "main", "model-metadata/kawrydav-halfhalf.yml")] = upstream_meta
         self.calls = []
 
+    restarted = ()
+
     def call(self, method, path, body=None):
+        if method == "PATCH":
+            name = path.split("/git/refs/heads/")[1]
+            self.files, self.restarted = {k: v for k, v in self.files.items() if k[1] != name}, [*self.restarted, name]
+            return 200, {}
         import re
         self.calls.append((method, path))
         if path.endswith("/merge-upstream"):
@@ -447,3 +453,40 @@ def test_nothing_submitted_uses_quick_mode():
         return [m] + [p for x in getattr(m, "models", []) for p in parts(x)]
     models = [p for m in [m for c in hub_models(load_config()) for m in locale_models(c).values()] for p in parts(m)]
     assert any(hasattr(p, "quick") for p in models) and not any(getattr(p, "quick", False) for p in models)
+
+
+def test_newest_week_is_raised_by_the_share_of_hospitals_missing():
+    weeks = pd.date_range("2025-10-04", periods=8, freq="7D")
+    now = pd.DataFrame({"36": [100.] * 8, "06": [200.] * 8, "42": [50.] * 8, "39": [50.] * 8, "17": [100.] * 8, "US": [500.] * 8}, index=weeks)
+    counts = pd.DataFrame({"week": weeks[-1], "location": ["36", "06", "42", "39", "17"], "admissions": [100, 200, 50, 50, 99],
+                           "hospitals": [40, 110, 20, 0, 10], "usual": [80, 100, 20, 20, 20]})
+    f = hospitals.factors(counts, now.iloc[-1])
+    assert f.to_dict() == {"36": 2., "06": 1., "42": 1.}      # never lowered; none reporting, or counts of another release: left out
+    table = pd.DataFrame({"revision": np.log1p(110) - np.log1p(100), "source": "all states"}, index=now.columns)
+    up = lambda c, t: c.apply(now, c.use_hospitals(now, t, f)).iloc[-1]
+    on, off = NewestWeek(by_hospitals=True), NewestWeek()
+    assert up(on, table)["36"] == pytest.approx(200) and up(on, table)["17"] == pytest.approx(110) and up(off, table)["36"] == pytest.approx(110)
+    assert up(on, table)["US"] == up(off, table)["US"]        # counts for only 3 of 5 states: too few for the US total
+    f["39"] = 1.
+    final = up(on, table)
+    assert final["US"] == pytest.approx(500 * final.drop("US").sum() / 500)
+    assert (on.apply(now, table).iloc[:-1] == now.iloc[:-1]).all().all()
+    assert on.use_hospitals(now, table, f, skip=["36"]).loc["36", "source"] == "all states"
+
+
+def test_hospital_counts_come_from_the_newest_week_and_the_usual_ones_before():
+    weeks = pd.date_range("2026-11-14", periods=6, freq="7D")
+    raw = pd.DataFrame({"weekendingdate": weeks.strftime("%Y-%m-%dT00:00:00.000"), "jurisdiction": "NY", hospitals.ADMISSIONS: "7.0",
+                        hospitals.HOSPITALS: ["80", "82", "84", "86", "10", "40"]})
+    row, = hospitals.summary(raw).to_dict("records")
+    assert row == {"week": weeks[-1], "location": "36", "admissions": 7.0, "hospitals": 40, "usual": 83.0}
+
+
+def test_an_update_after_the_first_pull_request_was_merged_restarts_the_branch():
+    gh = FakeGitHub()
+    send = lambda content: hub_pr.send(gh, "kawrydav/FluSight-forecast-hub", "b", {"f.csv": content}, "t", "")
+    assert send(b"1").startswith("opened")
+    gh.prs[0]["state"] = "closed"                             # merged by the hub
+    assert send(b"1").startswith("already sent") and not gh.restarted
+    assert send(b"2").startswith("opened") and gh.restarted == ["b"] and len(gh.prs) == 2
+    assert send(b"2").startswith("unchanged") and gh.restarted == ["b"]

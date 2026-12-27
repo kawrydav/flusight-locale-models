@@ -61,6 +61,14 @@ def send(gh: GitHub, fork: str, branch: str, files: dict[str, bytes], title: str
     if status == 404:
         _, main = gh.call("GET", f"/repos/{fork}/git/ref/heads/main")
         gh.call("POST", f"/repos/{fork}/git/refs", {"ref": f"refs/heads/{branch}", "sha": main["object"]["sha"]})
+    _, prs = gh.call("GET", f"/repos/{UPSTREAM}/pulls?head={owner}:{branch}&state=all")
+    if prs and not any(p["state"] == "open" for p in prs):   # an earlier version was merged: an update must start from the hub's present files
+        if all(file_on(gh, fork, path, branch)[0] == content for path, content in files.items()):
+            return f"already sent: {prs[0]['html_url']}"
+        _, main = gh.call("GET", f"/repos/{fork}/git/ref/heads/main")
+        status, got = gh.call("PATCH", f"/repos/{fork}/git/refs/heads/{branch}", {"sha": main["object"]["sha"], "force": True})
+        if status != 200:
+            raise RuntimeError(f"could not restart {branch}: {status} {got}")
     changed = []
     for path, content in files.items():
         old, sha = file_on(gh, fork, path, branch)
@@ -74,7 +82,6 @@ def send(gh: GitHub, fork: str, branch: str, files: dict[str, bytes], title: str
         if status not in (200, 201):
             raise RuntimeError(f"could not save {path} on {branch}: {status} {got}")
         changed.append(path)
-    _, prs = gh.call("GET", f"/repos/{UPSTREAM}/pulls?head={owner}:{branch}&state=all")
     if any(p["state"] == "open" for p in prs):
         url = next(p["html_url"] for p in prs if p["state"] == "open")
         return f"{'updated' if changed else 'unchanged'}: {url}"
