@@ -26,6 +26,10 @@ weighted interval score (WIS), in patient counts, so large states such as Califo
    Where the counts are missing or belong to another release, the location's typical revision is used instead:
    - The revision is learned on older, settled weeks, at least 4 weeks old and up to 130 weeks back. June-August weeks count 0.3.
    - Each state uses the all-state revision, unless it has 20+ settled weeks and differs from it by 3+ standard errors.
+   The newest ER visit shares are first published too low as well (by about 5% on average). The CDC does not publish how many emergency
+   departments have reported, so they are raised by their typical revision (`localeflu/er_revisions.py`, since December 28, 2026):
+   the average percentage by which each location's shares of the same age were raised within about a month, over up to 52 weeks, held to the
+   all-state average as if by 5 extra weeks. The week before the newest is raised the same way.
 3. **Build the clues** (`localeflu/clues.py`). Everything is on a log scale, so changes are growth rates.
 
    | Clue | Columns | What it is |

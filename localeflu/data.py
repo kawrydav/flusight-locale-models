@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import hospitals, weather
+from . import er_revisions, hospitals, weather
 
 DATA = Path(__file__).resolve().parents[1] / "data"
 HUB = "https://raw.githubusercontent.com/cdcepi/FluSight-forecast-hub/main/"
@@ -143,6 +143,8 @@ class History:
                                                for k, v in self.weather.items()}
         if correction is None:
             return Snapshot(ref, adm, er, bool(recent), weather=w)
+        if correction.er_visits and recent:
+            er = er_revisions.corrected(self.er, max(recent), deadline, cache=self.__dict__.setdefault("_er_ages", {}))
         first, released = self.first_releases()
         published, before = adm.iloc[-1], adm.iloc[-2]
         adm = correction.raise_second_week(adm, hospitals.factors(self.hospitals, before, weeks_old=1))

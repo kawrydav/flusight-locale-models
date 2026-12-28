@@ -130,6 +130,10 @@ against the final numbers (102 weeks, December 2024 - November 2026, CDC's first
 - A location uses its own typical revision if it has at least 20 settled weeks and differs from the all-state revision by at
   least 3 standard errors (`cutoff`); otherwise it uses the all-state revision. This is rechecked every week.
 
+**ER visits:** the newest shares are also published too low at first. The CDC gives no counts of the emergency departments reporting, so they are
+raised by the typical percentage of past revisions (`localeflu/er_revisions.py`, added December 28, 2026). Typical miss of the newest share: 5.6% before,
+3.7% after in the states; 3.9% and 1.3% for the US.
+
 In backtests, the typical revision lowered error by about 2% on the log scale and 0.6% on patient counts (4% one week ahead), and helped in 51 of
 53 locales. The cutoff was picked after comparing a few on these same weeks; 2 and 3 scored almost the same.
 

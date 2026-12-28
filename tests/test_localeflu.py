@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from localeflu import data, hospitals, hub_pr, weekly
+from localeflu import data, er_revisions, hospitals, hub_pr, weekly
 from localeflu.clues import CLUES, Context
 from localeflu.data import ADMISSIONS, ER, History
 from localeflu import weather
@@ -508,3 +508,26 @@ def test_an_update_after_the_first_pull_request_was_merged_restarts_the_branch()
     assert send(b"1").startswith("already sent") and not gh.restarted
     assert send(b"2").startswith("opened") and gh.restarted == ["b"] and len(gh.prs) == 2
     assert send(b"2").startswith("unchanged") and gh.restarted == ["b"]
+
+
+def test_newest_er_shares_are_raised_by_their_past_revisions_known_at_the_deadline():
+    weeks = pd.date_range("2025-06-07", periods=30, freq="7D")
+    releases = {}
+    for i in range(3, 30):   # each week is first published 20% (state 36) or 10% (the others) too low, a week later exactly right
+        t = pd.DataFrame(0.01, index=weeks[:i + 1], columns=["36", "06", "42", "39", "US"])
+        t.iloc[-1] = [0.01 / 1.2] + [0.01 / 1.1] * 4
+        releases[weeks[i] + pd.Timedelta(days=4)] = t
+    last = max(releases)
+    out = er_revisions.corrected(releases, last, last)
+    assert 0.0095 < out["36"].iloc[-1] < 0.0101 and out["US"].iloc[-1] == pytest.approx(0.01)
+    assert np.allclose(out.iloc[:-1], releases[last].iloc[:-1])          # settled weeks are left alone
+    early = weeks[7] + pd.Timedelta(days=4)                              # only 1 settled week known by then: no correction
+    assert er_revisions.corrected(releases, early, early).equals(releases[early])
+    assert er_revisions.releases_by_age(releases, 1)[weeks[5]][0] == weeks[6] + pd.Timedelta(days=4)
+
+
+def test_the_er_correction_is_switched_on_and_uses_nothing_later():
+    config = load_config()
+    assert config["correction"]["er_visits"]
+    a, b = (fake_history(k).snapshot(REF, NewestWeek(er_visits=True)).er for k in (1.0, 3.0))
+    assert a.equals(b)

@@ -26,6 +26,7 @@ class NewestWeek:
     summer_weight: float = 0.3  # June-August weeks count this much
     second_week: bool = False   # the same for the week before the newest (needs by_hospitals)
     by_hospitals: bool = False  # use the hospitals reporting and their beds, where known
+    er_visits: bool = False     # also raise the newest ER visit shares, by their typical revision (er_revisions.py)
 
     def table(self, first: pd.DataFrame, released: pd.DataFrame, now: pd.DataFrame, deadline) -> pd.DataFrame:
         """first: first published value of each week (rows) and location (columns); released: when it was published;

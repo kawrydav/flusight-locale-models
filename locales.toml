@@ -23,6 +23,9 @@ newest_week = true
 # first published numbers, 102 weeks Dec 2024 - Nov 2026, counting hospitals -> beds: states 0.078 -> 0.065, US 0.036 -> 0.022. Without either: the typical revision.
 by_hospitals = true
 # Added 2026-12-27: the same for the week before. Typical miss 0.064 -> 0.056 in the states, 0.045 -> 0.024 for the US (70 releases, counting hospitals).
+# Added 2026-12-28: the newest ER visit shares too, by how much past ones were raised later (er_revisions.py). Typical flu miss of the newest
+# share, Dec 2025 - Nov 2026 where it is above 0.2%: 5.6% -> 3.7% in the states, 3.9% -> 1.3% for the US (against the number a month later).
+er_visits = true
 second_week = true
 cutoff = 3.0
 min_weeks = 20
