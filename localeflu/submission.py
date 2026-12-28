@@ -106,6 +106,13 @@ def rows(snap: Snapshot, name: str, target: str, q: np.ndarray, horizons) -> pd.
         "output_type_id": LEVELS, "value": row}) for h, row in zip(horizons, q)], ignore_index=True)
 
 
+MAX_ER = 0.25   # the hub rejects a whole file if any ER visit share is higher
+
+
+def er_values(q: np.ndarray) -> np.ndarray:
+    return np.round(np.minimum(q, MAX_ER), 6)
+
+
 def build(config: dict, snap: Snapshot, horizons=(0, 1, 2, 3), er: bool | None = None) -> pd.DataFrame:
     """Every locale's admissions forecast, and (if `er_visits` in [submission], or er=True) its ER-visit share forecast
     from the same models and settings, or from those in [er] if given. A locale whose ER share is not reported is left out of that part only."""
@@ -123,7 +130,7 @@ def build(config: dict, snap: Snapshot, horizons=(0, 1, 2, 3), er: bool | None =
         adm.append(rows(snap, name, "admissions", np.round(q), horizons))   # the hub requires whole numbers; rounding keeps the order
         if er:
             try:
-                share.append(rows(snap, name, "er", np.round(for_target(er_models.get(name, model), "er").forecast(snap, CODES[name], horizons), 6), horizons))
+                share.append(rows(snap, name, "er", er_values(for_target(er_models.get(name, model), "er").forecast(snap, CODES[name], horizons)), horizons))
             except ValueError:
                 no_er.append(name)
     if not adm:

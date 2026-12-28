@@ -531,3 +531,8 @@ def test_the_er_correction_is_switched_on_and_uses_nothing_later():
     assert config["correction"]["er_visits"]
     a, b = (fake_history(k).snapshot(REF, NewestWeek(er_visits=True)).er for k in (1.0, 3.0))
     assert a.equals(b)
+
+
+def test_er_shares_stay_within_the_hubs_limit():
+    from localeflu.submission import er_values
+    assert er_values(np.array([[0.1, 0.24, 0.2758]])).tolist() == [[0.1, 0.24, 0.25]]
