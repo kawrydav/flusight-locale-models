@@ -92,7 +92,7 @@ weighted interval score (WIS), in patient counts, so large states such as Califo
    Before December 2025 there are no dated copies of the ER shares, so those rounds used later-corrected values.
    Backtest without the network on 2026-27 (Oct 10 - Dec 19): 2nd of 24 models by relative WIS (log 0.396 vs NAU-ABERT 0.389, CDC ensemble 0.408).
 6. **Submit** (`localeflu/weekly.py`, `localeflu/hub_pr.py`, `.github/workflows/weekly.yml`). A GitHub job runs on Wednesday,
-   waits for the data, checks it, saves one CSV per hub model and opens one pull request each to the CDC hub (see below). Moved deadlines are listed under
+   waits for the data, checks it, saves one CSV per hub model (and how it was made, in `forecasts/records/`) and opens one pull request each to the CDC hub (see below). Moved deadlines are listed under
    `[deadlines]` in `locales.toml`.
 
 ## Exceptions

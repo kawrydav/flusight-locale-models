@@ -56,6 +56,10 @@ from the fork named in `locales.toml` (`python -m localeflu submit`, see `locale
 with `public_repo` access, saved as the repository secret `FLUSIGHT_PR_TOKEN`. Later runs change nothing, and nothing is sent
 after the deadline. The model's hub metadata is `hub/kawrydav-halfhalf.yml`; changing it opens a pull request for it.
 
+**How each forecast was made** is kept in `forecasts/records/`, one file per forecast (`localeflu/record.py`, since December 29, 2026): the version of the code,
+all settings, the software versions, fingerprints (SHA-256) of the forecast and of the downloaded inputs, and what the job printed, such as whether
+the neural network was used. The inputs themselves are not copied there.
+
 ## Refining a state
 
 Every state starts on the default recipe, `half_and_half`. To improve one, for example Pennsylvania:

@@ -1,0 +1,186 @@
+{
+ "forecast": "2026-12-26-kawrydav-qhalf.csv",
+ "forecast_fingerprint": "7af8255770680a2017914ae7c157a6d36d3d1b912d31bd11cdbfb52e5581e4ec",
+ "made": "2026-12-28 22:03 UTC (saved to the repo)",
+ "filled_in_afterwards": "2026-12-29, from the git history; forecasts made later have full records. The settings are the whole file; this model is [variants.qhalf].",
+ "parts": [
+  {
+   "part": "everything",
+   "commit": "4f75cb8c2333a6a9c7c02505f10512a7ec329d9b",
+   "made_on": "https://github.com/kawrydav/flusight-locale-models/actions/runs/52394520748"
+  }
+ ],
+ "software": "not recorded (newest versions on GitHub that day)",
+ "inputs": "not recorded",
+ "settings": {
+  "submission": {
+   "team": "kawrydav",
+   "model": "halfhalf",
+   "fork": "kawrydav/FluSight-forecast-hub",
+   "er_visits": true
+  },
+  "deadlines": {
+   "2026-12-26": "2026-12-28",
+   "2027-01-02": "2027-01-04"
+  },
+  "correction": {
+   "newest_week": true,
+   "by_hospitals": true,
+   "er_visits": true,
+   "second_week": true,
+   "cutoff": 3.0,
+   "min_weeks": 20
+  },
+  "recipes": {
+   "admissions_only": {
+    "model": "ridge_growth",
+    "clues": [
+     "admissions_growth",
+     "admissions_level",
+     "national_growth",
+     "season"
+    ]
+   },
+   "admissions_er": {
+    "model": "ridge_growth",
+    "clues": [
+     "admissions_growth",
+     "admissions_level",
+     "national_growth",
+     "season",
+     "er_growth",
+     "er_vs_admissions",
+     "er_level",
+     "er_burden"
+    ]
+   },
+   "shared_start": {
+    "model": "shared_start",
+    "clues": [
+     "admissions_growth",
+     "admissions_level",
+     "national_growth",
+     "season",
+     "er_growth",
+     "er_vs_admissions",
+     "er_level",
+     "er_burden"
+    ],
+    "pull": 300.0
+   },
+   "trees": {
+    "model": "trees",
+    "clues": [
+     "admissions_growth",
+     "admissions_level",
+     "national_growth",
+     "season",
+     "er_growth",
+     "er_vs_admissions",
+     "er_level",
+     "er_burden"
+    ],
+    "pull": 300.0,
+    "weather": true,
+    "humidity_ahead": true
+   },
+   "half_and_half": {
+    "model": "average",
+    "average_of": [
+     "shared_start",
+     "trees"
+    ]
+   },
+   "half_and_half_own_past": {
+    "model": "average",
+    "average_of": [
+     "admissions_er",
+     "trees"
+    ]
+   },
+   "qtrees": {
+    "model": "quantile_trees",
+    "clues": [
+     "admissions_growth",
+     "admissions_level",
+     "national_growth",
+     "season",
+     "er_growth",
+     "er_vs_admissions",
+     "er_level",
+     "er_burden"
+    ],
+    "weather": true,
+    "humidity_ahead": true
+   },
+   "half_and_half_q": {
+    "model": "average",
+    "average_of": [
+     "shared_start",
+     "qtrees"
+    ]
+   },
+   "half_and_half_q_own_past": {
+    "model": "average",
+    "average_of": [
+     "admissions_er",
+     "qtrees"
+    ]
+   },
+   "flat": {
+    "model": "flat"
+   },
+   "blend": {
+    "model": "average",
+    "average_of": [
+     "admissions_er",
+     "shared_start",
+     "trees",
+     "qtrees",
+     "flat"
+    ],
+    "weights": [
+     0.12,
+     0.23,
+     0.1,
+     0.46,
+     0.09
+    ]
+   }
+  },
+  "default": {
+   "recipe": "blend"
+  },
+  "locales": {
+   "US": "admissions_er"
+  },
+  "er": {
+   "default": "half_and_half",
+   "locales": {
+    "NY": "half_and_half_own_past",
+    "CA": "half_and_half_own_past",
+    "US": "admissions_er"
+   }
+  },
+  "variants": {
+   "qhalf": {
+    "default": "half_and_half_q",
+    "locales": {
+     "NY": "half_and_half_q_own_past",
+     "CA": "half_and_half_q_own_past",
+     "US": "admissions_er"
+    },
+    "er_visits": false
+   },
+   "hh_orig": {
+    "default": "half_and_half",
+    "locales": {
+     "NY": "half_and_half_own_past",
+     "CA": "half_and_half_own_past",
+     "US": "admissions_er"
+    },
+    "er_visits": false
+   }
+  }
+ }
+}

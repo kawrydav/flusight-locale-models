@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import backtest, data, hub_pr, weekly
+from . import backtest, data, hub_pr, record, weekly
 from .locales import CODES
 from .submission import ROOT, build, build_model, correction, current_round, deadline_day, hub_models, file_name, load_config, locale_models
 
@@ -53,7 +53,9 @@ def main():
         codes = []
         for c in hub_models(config):   # the main model, then each [variants.<name>]
             print(f"== {c['submission']['team']}-{c['submission']['model']}")
-            codes.append(weekly.run(c, history, **folder))
+            place = folder.get("folder", ROOT / "forecasts")
+            with record.keep(place, place / "records", ROOT / "data", c):
+                codes.append(weekly.run(c, history, **folder))
         raise SystemExit(max(codes))
     if a.cmd == "plot":
         from . import plots
@@ -81,10 +83,10 @@ def main():
                              "needed. It normally appears on Wednesday: run 'update' again, or use --allow-old-data.")
         if len(snap.er) == 0 or snap.er.index[-1] != snap.admissions.index[-1]:
             print("WARNING: ER visit data does not cover the latest admissions week")
-        table = build(config, snap)
         path = ROOT / "forecasts" / file_name(config, snap.reference_date.date())
         path.parent.mkdir(exist_ok=True)
-        table.to_csv(path, index=False)
+        with record.keep(path.parent, path.parent / "records", ROOT / "data", config):
+            build(config, snap).to_csv(path, index=False)
         print("wrote", path)
         return
     names = a.locales.split(",") if a.locales else list(CODES)
