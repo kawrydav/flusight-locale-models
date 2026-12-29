@@ -116,6 +116,13 @@ These are backtests, so expect live results to be somewhat worse:
 
 A backtest of every locale takes a few minutes, mostly for the trees.
 
+## No ready-made forecasting models
+
+We decided on December 29, 2026 not to use pretrained, general-purpose forecasting models such as Amazon's Chronos. Anyone can run those as they
+are. These forecasts are meant to come from our own choice and combination of data, clues, corrections and models, all trained here on data about
+respiratory viruses. Standard building blocks such as regression, LightGBM and PyTorch are used, but nothing that arrives already trained. In a test
+in December 2026, mixing Chronos-2 into the flu admissions forecast also made it worse.
+
 ## The newest week
 
 The CDC's first number for a week is often revised later, usually upward (since fall 2024 by a median of about 7%, mostly
