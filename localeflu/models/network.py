@@ -27,6 +27,7 @@ LIMIT = 5.0    # standardized inputs are cut off here
 
 class Unavailable(ValueError):
     """The network cannot be used at all now (not a problem of one location)."""
+    part, note = "the neural network", "network warning"
 
 
 @dataclass

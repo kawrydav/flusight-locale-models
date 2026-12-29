@@ -81,6 +81,8 @@ def build_model(config: dict, entry):
     settings = {**config["recipes"][entry.pop("recipe")], **entry}
     if "average_of" in settings:   # a list of other recipes
         settings["models"] = [build_model(config, e) for e in settings.pop("average_of")]
+    if "states" in settings:       # the recipe for the states that are added up
+        settings["states"] = build_model(config, settings["states"])
     return MODELS[settings.pop("model")](**settings)
 
 

@@ -106,6 +106,16 @@ model = "average"
 average_of = ["admissions_er", "shared_start", "trees", "qtrees", "flat", "network"]
 weights = [0.078, 0.1495, 0.065, 0.299, 0.0585, 0.35]   # the network 35%, the others as before
 
+# The US total: half its own regression, half the states' blend forecasts added up (state_sum.py).
+# Backtest vs the regression alone, 99 rounds, log / counts: 0.885 / 0.837; by season 0.889, 0.874, 0.865, 2026-27 to December 19 1.075.
+[recipes.states_added_up]
+model = "state_sum"
+states = "blend"
+
+[recipes.us_blend]
+model = "average"
+average_of = ["admissions_er", "states_added_up"]
+
 # For the share of ER visits: a network that also learns from COVID-19 and RSV ER shares and earlier flu seasons, and the averages with it.
 [recipes.er_network]
 model = "er_network"
@@ -136,7 +146,7 @@ average_of = ["admissions_er", "er_network"]
 recipe = "blend"    # since 2026-12-28 (before: half_and_half, still sent as kawrydav-hh_orig below)
 
 [locales]
-US = "admissions_er"    # the national total does not behave like one more state, so it learns only from its own past
+US = "us_blend"    # since 2026-12-29 (before: admissions_er, which learns only from the US total's own past)
 
 # ER-visit share forecasts: half the half_and_half models (US: admissions_er), half a neural network of their own (er_network), since 2026-12-29.
 # Backtest vs without the network (log), 80 rounds: 2024-25 0.854, past year 0.914 in the states; US 0.667, 0.808.

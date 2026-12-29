@@ -24,6 +24,6 @@ class Average:
                 parts.append(m.forecast(snap, location, horizons))
                 weights.append(w)
             except Unavailable as e:   # the others go on without it, at the same proportions
-                if snap.cache.setdefault("network warning", e) is e:   # say it once
-                    print(f"WARNING: the blend is made without the neural network: {e}")
+                if snap.cache.setdefault(e.note, e) is e:   # say it once
+                    print(f"WARNING: the blend is made without {e.part}: {e}")
         return np.average(parts, axis=0, weights=weights)

@@ -93,7 +93,7 @@ for flu, how high each one is, national growth, the time of year, and how much f
   error by 1.3% (log) and 1.8% (counts) on 2024-26, where it was chosen (2023-24 alone: 0.2% and 0.6% worse), and by 0.5%
   and 2.1% on this season to December 19, which was held back to check it. The gain is in weeks 2-4 ahead; the first week
   got slightly worse.
-- **`admissions_er`:** a ridge regression that learns only from the locale's own past. Used for the US total, and as the
+- **`admissions_er`:** a ridge regression that learns only from the locale's own past. Half of the US total (the other half is the states' forecasts added up, `us_blend`), and used as the
   regression half for New York (`half_and_half_own_past`), which did worse with shared weights in all four seasons.
 
 Error (weighted interval score) relative to the official CDC baseline, where lower is better, for all locales except the US total:

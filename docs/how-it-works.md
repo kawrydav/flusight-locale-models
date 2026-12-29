@@ -97,7 +97,12 @@ weighted interval score (WIS), in patient counts, so large states such as Califo
 
 ## Exceptions
 
-- **US total** uses `admissions_er`: a regression on its own past only (the tree models are for states only).
+- **US total** (since December 29, 2026): half `admissions_er`, a regression on its own past only, and half the sum of the states' blend forecasts
+  (`localeflu/models/state_sum.py`): the same quantile of every state added up, then scaled so that it starts from the US total's newest number.
+  If fewer than 45 states can be forecast, the regression is used alone and the weekly job reports it.
+  Backtest vs the regression alone (99 rounds, October to May, log / counts): 0.885 / 0.837; 2023-24 0.889, 2024-25 0.874, 2025-26 0.865 (log), but 2026-27 to
+  December 19 1.075; past year 0.927, better in 17 of 35 rounds. The regression's 80% range held the final number in 64% of cases, the mix's in 83%.
+  The CDC's season rankings have left the US total out. The other two hub models still use the regression alone.
 - **New York and California** use the blend like every state. Their own-past regression (`half_and_half_own_past`) is kept for
   their ER-share forecasts and in `kawrydav-hh_orig` / `kawrydav-qhalf`.
 
@@ -107,7 +112,7 @@ From the 2026-12-26 round (deadline Monday December 28), the job sends three mod
 
 | Hub model | What | Ensemble |
 |---|---|---|
-| `kawrydav-halfhalf` | the blend above (version 3.1, with the neural network), plus ER-share forecasts with their own network | designated |
+| `kawrydav-halfhalf` | the blend above (version 3.2, with the neural network), plus ER-share forecasts with their own network | designated |
 | `kawrydav-qhalf` | half regression (`shared_start`; own past for NY, CA), half quantile trees; admissions only | not designated |
 | `kawrydav-hh_orig` | the previous live model, half regression, half trees; admissions only | not designated |
 

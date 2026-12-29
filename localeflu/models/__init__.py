@@ -7,7 +7,8 @@ from .network import Network
 from .quantile_trees import QuantileTrees
 from .ridge_growth import RidgeGrowth
 from .shared_start import SharedStart
+from .state_sum import StateSum
 from .trees import TreeGrowth
 
 MODELS = {"ridge_growth": RidgeGrowth, "shared_start": SharedStart, "trees": TreeGrowth, "average": Average,
-          "quantile_trees": QuantileTrees, "flat": Flat, "network": Network, "er_network": ErNetwork}
+          "quantile_trees": QuantileTrees, "flat": Flat, "network": Network, "er_network": ErNetwork, "state_sum": StateSum}

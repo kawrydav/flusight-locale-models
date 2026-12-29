@@ -9,11 +9,13 @@ import pytest
 
 from localeflu import data, er_revisions, hospitals, hub_pr, weekly
 from localeflu.clues import CLUES, Context
-from localeflu.data import ADMISSIONS, ER, History
+from localeflu.data import ADMISSIONS, ER, History, Snapshot
 from localeflu import weather
 from localeflu.corrections import NewestWeek
 from localeflu.locales import CODES
 from localeflu.models import MODELS, trees
+from localeflu.models.average import Average
+from localeflu.models.state_sum import StateSum
 from localeflu.models.ridge_growth import ridge, weighted_quantiles
 from localeflu.scoring import LEVELS, QUICK_LEVELS, fill_levels, wis
 from localeflu.submission import build, build_model, for_target, hub_models, load_config, locale_models
@@ -62,10 +64,14 @@ def test_later_data_cannot_change_a_forecast(recipe):
     m = build_model(load_config(), recipe)
     if recipe in ("network", "er_network"):
         pytest.importorskip("torch")
+    for x in [m, *getattr(m, "models", [])]:
+        if isinstance(x, StateSum):
+            x.min_states = 1   # the made-up data has one state
+    location = "US" if recipe in ("us_blend", "states_added_up") else "36"   # these are for the US total only
     def forecast(after):
         h = fake_history(after)
         h.other = other_epidemics()
-        return m.forecast(h.snapshot(REF), "36")
+        return m.forecast(h.snapshot(REF), location)
     a, b = forecast(1.0), forecast(5.0)
     assert np.array_equal(a, b)
 
@@ -637,3 +643,38 @@ def test_trouble_with_the_record_does_not_stop_the_forecast(tmp_path, monkeypatc
     with record.keep(tmp_path, tmp_path / "records", tmp_path / "none", {}):
         (tmp_path / "new.csv").write_text("2")
     assert (tmp_path / "new.csv").exists() and "CHECK: no record" in capsys.readouterr().out
+
+
+def test_the_us_total_is_half_the_states_added_up(capsys):
+    config = load_config()
+    model = locale_models(config)["US"]
+    own, added = model.models
+    assert isinstance(added, StateSum) and model.weights is None and added.states == build_model(config, "blend")
+    assert all(not hasattr(locale_models(c)["US"], "models") for c in hub_models(config)[1:])   # the other hub models keep the regression alone
+    weeks = pd.date_range("2025-10-04", periods=5, freq="7D")
+    codes = [c for c in CODES.values() if c != "US"]
+    adm = pd.DataFrame({c: 10.0 for c in codes}, index=weeks).assign(US=1040.0)   # twice the states' sum of 520
+
+    class Doubling:
+        def __init__(self, fails=0):
+            self.fails = codes[:fails]
+
+        def forecast(self, snap, location, horizons):
+            if location in self.fails:
+                raise ValueError("no data")
+            return snap.admissions[location].iloc[-1] * 2 * np.ones((len(horizons), 23))
+
+    snap = Snapshot(weeks[-1] + pd.Timedelta(weeks=1), adm, adm * 0, True)
+    assert len(codes) == 52
+    for fails in (0, 3):   # a few missing states do not lower the total
+        assert np.allclose(StateSum(Doubling(fails)).forecast(snap, "US", (0, 1)), 2080)
+    with pytest.raises(ValueError):
+        StateSum(Doubling()).forecast(snap, "36")
+
+    class Own:
+        def forecast(self, *a):
+            return np.full((4, 23), 80.0)
+    half = Average([Own(), StateSum(Doubling())])
+    assert np.allclose(half.forecast(snap, "US"), 1080)
+    without = Average([Own(), StateSum(Doubling(20))])   # too few states: the regression alone
+    assert np.allclose(without.forecast(snap, "US"), 80) and "without the sum of the states" in capsys.readouterr().out and "states warning" in snap.cache
