@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import er_revisions, hospitals, weather
+from . import er_revisions, hospitals, lessons, weather
 
 DATA = Path(__file__).resolve().parents[1] / "data"
 HUB = "https://raw.githubusercontent.com/cdcepi/FluSight-forecast-hub/main/"
@@ -51,6 +51,11 @@ def update(folder: Path = DATA) -> Path:
         (folder / hospitals.LIVE).unlink(missing_ok=True)
         print(f"WARNING: hospital counts download failed: {e}")
     try:
+        lessons.update(folder)
+    except Exception as e:   # the blend then goes on without the neural network
+        (folder / lessons.FILE).unlink(missing_ok=True)
+        print(f"WARNING: COVID-19 and RSV data download failed: {e}")
+    try:
         weather.update(folder)
     except Exception as e:   # the forecast can go ahead without it; the trees then leave weather out
         print(f"WARNING: weather download failed: {e}")
@@ -72,6 +77,7 @@ class Snapshot:
     cache: dict = field(default_factory=dict, repr=False, compare=False)   # results that several locales' models share
     revisions: pd.DataFrame | None = None   # if the newest week was corrected: how, per location (see corrections.py)
     weather: dict | None = None   # see weather.py
+    other: dict | None = None     # other epidemics, see lessons.py
 
     @property
     def weeks_to_reference(self) -> int:
@@ -81,6 +87,7 @@ class Snapshot:
 class History:
     """All releases of the hub's data, with a lookup by forecast date."""
     hospitals: pd.DataFrame | None = None   # hospitals reporting, see hospitals.py
+    other: dict | None = None               # other epidemics, see lessons.py
 
     def __init__(self, table: pd.DataFrame, daily_weather: pd.DataFrame | None = None, forecast: pd.DataFrame | None = None,
                  hospitals_reporting: pd.DataFrame | None = None):
@@ -96,8 +103,10 @@ class History:
         if not path.exists():
             raise SystemExit("No data yet. Run: python -m localeflu update")
         w, f = folder / "weather.parquet", folder / "weather-forecast.parquet"
-        return cls(pd.read_parquet(path), pd.read_parquet(w) if w.exists() else None, pd.read_parquet(f) if f.exists() else None,
-                   hospitals.load(folder))
+        history = cls(pd.read_parquet(path), pd.read_parquet(w) if w.exists() else None, pd.read_parquet(f) if f.exists() else None,
+                      hospitals.load(folder))
+        history.other = lessons.load(folder)
+        return history
 
     @staticmethod
     def _releases(t: pd.DataFrame, target: str) -> dict[pd.Timestamp, pd.DataFrame]:
@@ -142,7 +151,7 @@ class History:
         w = None if self.weather is None else {k: v if k == "normals" else v.loc[:ref if k == "QV2M_ahead" else deadline]
                                                for k, v in self.weather.items()}
         if correction is None:
-            return Snapshot(ref, adm, er, bool(recent), weather=w)
+            return Snapshot(ref, adm, er, bool(recent), weather=w, other=self.other)
         if correction.er_visits and recent:
             er = er_revisions.corrected(self.er, max(recent), deadline, cache=self.__dict__.setdefault("_er_ages", {}))
         first, released = self.first_releases()
@@ -150,7 +159,7 @@ class History:
         adm = correction.raise_second_week(adm, hospitals.factors(self.hospitals, before, weeks_old=1))
         table = correction.table(first, released, adm, deadline)
         table = correction.use_hospitals(adm, table, hospitals.factors(self.hospitals, published))
-        return Snapshot(ref, correction.apply(adm, table), er, bool(recent), revisions=table, weather=w)
+        return Snapshot(ref, correction.apply(adm, table), er, bool(recent), revisions=table, weather=w, other=self.other)
 
 
 def log_counts(x):

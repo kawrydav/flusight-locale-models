@@ -91,12 +91,20 @@ average_of = ["admissions_er", "qtrees"]
 [recipes.flat]
 model = "flat"
 
-# The blend (the kawrydav-blend model): weights fitted on the 2023-24 to 2025-26 backtests (log WIS), then frozen.
+# Neural network that also learns from COVID-19, RSV and earlier flu seasons (lessons.py). Alone about as good as the blend without it.
+[recipes.network]
+model = "network"
+clues = ["admissions_growth", "admissions_level", "national_growth", "season",
+         "er_growth", "er_vs_admissions", "er_level", "er_burden"]
+weather = true
+humidity_ahead = true
+
+# The blend (kawrydav-halfhalf): weights fitted on the 2023-24 to 2025-26 backtests (log WIS), then frozen.
 # Backtest vs half_and_half: 2023-26 0.952 (log) / 0.962 (counts); 2026-27 held back to check 0.975 / 0.957.
 [recipes.blend]
 model = "average"
-average_of = ["admissions_er", "shared_start", "trees", "qtrees", "flat"]
-weights = [0.12, 0.23, 0.10, 0.46, 0.09]
+average_of = ["admissions_er", "shared_start", "trees", "qtrees", "flat", "network"]
+weights = [0.078, 0.1495, 0.065, 0.299, 0.0585, 0.35]   # the network 35%, the others as before
 
 # --- Locales ---
 # All 53 locales use the default recipe, except those listed under [locales]. Examples:

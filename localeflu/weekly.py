@@ -38,6 +38,8 @@ def problems(config: dict, snap: Snapshot, table: pd.DataFrame) -> list[str]:
         out.append(f"no weather for the latest week in {len(lacking)} places ({', '.join(lacking[:5])}...); their trees left it out")
     no_forecast = [CODES_TO_NAME[loc] for loc in adm.columns if loc != "US" and CODES_TO_NAME[loc] not in lacking
                    and any(getattr(m, "humidity_ahead", False) and m.weather_level(snap, loc) == 1 for m in models)]
+    if "network warning" in snap.cache:
+        out.append(f"the neural network was left out of the blend: {snap.cache['network warning']}")
     if no_forecast:
         out.append(f"no humidity forecast for the coming week in {len(no_forecast)} places ({', '.join(no_forecast[:5])}...); "
                    "their trees left it out")

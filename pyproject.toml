@@ -14,6 +14,7 @@ dependencies = ["numpy>=1.26", "pandas>=2.1", "pyarrow>=14", "lightgbm>=4.3", "s
 [project.optional-dependencies]
 dev = ["pytest>=8"]
 plot = ["matplotlib>=3.8"]
+network = ["torch>=2.2"]
 
 [tool.setuptools.packages.find]
 include = ["localeflu*"]

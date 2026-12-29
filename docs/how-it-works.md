@@ -1,7 +1,7 @@
 # How the forecast works
 
-A plain summary of the live model (`kawrydav-halfhalf`), as of December 28, 2026, when it became a weighted blend of five models
-(before: half regression, half trees, still sent as `kawrydav-hh_orig`). Code references are relative to the repo root.
+A plain summary of the live model (`kawrydav-halfhalf`), as of December 29, 2026: a weighted blend of five models (since December 28;
+before: half regression, half trees, still sent as `kawrydav-hh_orig`) and a neural network. Code references are relative to the repo root.
 
 ## The task
 
@@ -16,7 +16,7 @@ weighted interval score (WIS), in patient counts, so large states such as Califo
    - weekly flu admissions (NHSN), with the newest week ending last Saturday;
    - the share of ER visits that are for flu (NSSP), for the same weeks.
 
-   Also downloaded: daily temperature and humidity at each state's population center (NASA POWER), and Open-Meteo's humidity
+   Also downloaded: COVID-19 and RSV admissions and ER shares (from the CDC's other forecast hubs), daily temperature and humidity at each state's population center (NASA POWER), and Open-Meteo's humidity
    forecast for the rest of the reference week.
 2. **Fix the newest week** (`localeflu/corrections.py`). The CDC's first number for a week is usually revised up later, as
    late hospitals report. The CDC also publishes how many beds the hospitals that have reported have (`localeflu/hospitals.py`), so each
@@ -46,7 +46,7 @@ weighted interval score (WIS), in patient counts, so large states such as Califo
    These are the 14 columns (`er_burden` added December 25, 2026: a rough measure of how many people have already had flu
    this season; 2023-26 0.995 log / 0.975 counts vs without, 2026-27 held back to check 0.961 / 0.981, 43 of 52 states better). The trees also get weather: last week's temperature and humidity vs normal, the target week's
    normal humidity, and the reference week's humidity vs normal (`localeflu/weather.py`).
-4. **Forecast growth with five models, then blend them** (`blend` in `locales.toml`). Each predicts how much
+4. **Forecast growth with six models, then blend them** (`blend` in `locales.toml`). Each predicts how much
    admissions will grow from the newest week to the target week, one model per horizon.
    - **Regression on the state's own past, `admissions_er`** (`localeflu/models/ridge_growth.py`): the same clues, the state's
      own weeks only; range from its own past misses.
@@ -69,8 +69,15 @@ weighted interval score (WIS), in patient counts, so large states such as Califo
      quantile trees 1.004 (log) in 2023-26 and 1.001 in 2026-27, the blend 1.001 and 0.999. Submissions always train all 23.
    - **Flat line, `flat`** (`localeflu/models/flat.py`): the newest week carried forward, with a range from how much admissions
      changed over the same number of weeks in the past, pooled across states. Admissions only, no clues.
-   - **Blend:** a weighted average, quantile by quantile: own-past regression 0.12, shared regression 0.23, trees 0.10,
-     quantile trees 0.46, flat line 0.09. The weights were fitted on the 2023-24 to 2025-26 backtests (log WIS) and then frozen.
+   - **Neural network, `network`** (`localeflu/models/network.py`, since December 29, 2026): sees what the trees see plus the last seven
+     weeks of admissions, ER share and US total. It first learns from flu, COVID-19 and RSV admissions and the flu seasons since 2010
+     together (`localeflu/lessons.py`), then from today's flu alone; the average of 8 networks with different random starts. States only.
+     If PyTorch or the other epidemics' data is missing, the blend is made without it, and the weekly job reports it.
+   - **Blend:** a weighted average, quantile by quantile: the network 0.35, and the other five share 0.65 in these proportions:
+     own-past regression 0.12, shared regression 0.23, trees 0.10, quantile trees 0.46, flat line 0.09. The network's share was set by hand:
+     20%, 35% and 50% all lowered the error in all four seasons, while weights fitted freely (0.61) did worse from August 2026.
+     Backtest vs the blend without it (log): 2023-24 0.970, 2024-25 0.959, 2025-26 0.979, 2026-27 to December 19 0.979; past year
+     0.978 (log) / 0.936 (counts). COVID-19, RSV and old flu are used as known today, not as first published. The five's weights were fitted on the 2023-24 to 2025-26 backtests (log WIS) and then frozen.
      Backtest vs the old half-and-half: 2023-26 0.952 (log) / 0.962 (counts); 2026-27, held back to check, 0.975 / 0.957, 35 of 52
      states better. Different models' mistakes partly cancel; quantile trees carry the most weight.
 5. **Turn growth into counts.** Corrected newest week x predicted growth, for each quantile and horizon.
@@ -96,7 +103,7 @@ From the 2026-12-26 round (deadline Monday December 28), the job sends three mod
 
 | Hub model | What | Ensemble |
 |---|---|---|
-| `kawrydav-halfhalf` | the blend above (version 2.0), plus ER-share forecasts | designated |
+| `kawrydav-halfhalf` | the blend above (version 3.0, with the neural network), plus ER-share forecasts | designated |
 | `kawrydav-qhalf` | half regression (`shared_start`; own past for NY, CA), half quantile trees; admissions only | not designated |
 | `kawrydav-hh_orig` | the previous live model, half regression, half trees; admissions only | not designated |
 

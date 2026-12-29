@@ -31,6 +31,9 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -e ".[dev]"
+      - name: Install PyTorch (small version without graphics card support)
+        continue-on-error: true   # without it, the blend is made without the neural network
+        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pytest -q
 
       - name: Practice run

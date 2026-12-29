@@ -60,7 +60,13 @@ def test_snapshot_uses_only_what_was_known():
 @pytest.mark.parametrize("recipe", load_config()["recipes"])
 def test_later_data_cannot_change_a_forecast(recipe):
     m = build_model(load_config(), recipe)
-    a, b = (m.forecast(fake_history(k).snapshot(REF), "36") for k in (1.0, 5.0))
+    if recipe == "network":
+        pytest.importorskip("torch")
+    def forecast(after):
+        h = fake_history(after)
+        h.other = other_epidemics()
+        return m.forecast(h.snapshot(REF), "36")
+    a, b = forecast(1.0), forecast(5.0)
     assert np.array_equal(a, b)
 
 
@@ -207,7 +213,7 @@ def test_config_is_valid_and_errors_are_clear():
     c["locales"] = {"PA": "admissions_only", "PR": False}
     m = locale_models(c)
     assert "PR" not in m and len(m) == 52 and "er_growth" not in m["PA"].clues
-    assert [type(x).__name__ for x in m["NY"].models] == ["RidgeGrowth", "SharedStart", "TreeGrowth", "QuantileTrees", "Flat"]
+    assert [type(x).__name__ for x in m["NY"].models] == ["RidgeGrowth", "SharedStart", "TreeGrowth", "QuantileTrees", "Flat", "Network"]
     assert abs(sum(m["NY"].weights) - 1) < 1e-9
     hm = hub_models(load_config())   # main model, then the variants, each with its own name and recipes
     assert [x["submission"]["model"] for x in hm] == ["halfhalf", "qhalf", "hh_orig"]
@@ -238,7 +244,8 @@ def test_download_retries_temporary_errors_but_not_missing_files(monkeypatch):
 def test_weekly_job_waits_saves_once_and_raises_alarms(tmp_path):
     config = {**load_config(), "locales": {k: False for k in CODES if k != "NY"}}
     config["recipes"] = {**config["recipes"], "trees": {**config["recipes"]["trees"], "weather": False},
-                         "qtrees": {**config["recipes"]["qtrees"], "weather": False}}   # made-up data has none
+                         "qtrees": {**config["recipes"]["qtrees"], "weather": False},
+                         "blend": {"model": "average", "average_of": ["trees", "qtrees", "flat"]}}   # made-up data has none
     full = fake_history()
     # what the hub looked like before Wednesday January 7's release
     before = History.__new__(History)
@@ -263,7 +270,8 @@ def test_moved_deadline_waits_for_monday_s_er_visits_and_still_forecasts_that_we
     from localeflu.submission import current_round
     config = {**load_config(), "locales": {k: False for k in CODES if k != "NY"}, "deadlines": {"2026-01-10": date(2026, 1, 12)}}
     config["recipes"] = {**config["recipes"], "trees": {**config["recipes"]["trees"], "weather": False},
-                         "qtrees": {**config["recipes"]["qtrees"], "weather": False}}
+                         "qtrees": {**config["recipes"]["qtrees"], "weather": False},
+                         "blend": {"model": "average", "average_of": ["trees", "qtrees", "flat"]}}
     h = fake_history()
     late_er = h.er.pop(pd.Timestamp("2026-01-07"))   # admissions out Wednesday, ER visits only on Monday
     at = lambda day, hour: datetime(2026, 1, day, hour, 30, tzinfo=weekly.EASTERN)
@@ -536,3 +544,38 @@ def test_the_er_correction_is_switched_on_and_uses_nothing_later():
 def test_er_shares_stay_within_the_hubs_limit():
     from localeflu.submission import er_values
     assert er_values(np.array([[0.1, 0.24, 0.2758]])).tolist() == [[0.1, 0.24, 0.25]]
+
+
+def other_epidemics():
+    weeks = pd.date_range("2024-11-09", periods=100, freq="7D")
+    x = pd.DataFrame({k: 100 * s * (1.5 + np.sin(np.arange(100) / 8 + s)) for k, s in (("36", 1), ("06", 2), ("US", 10))}, index=weeks)
+    old = pd.DataFrame({str(10 + i): 1.5 + np.sin(np.arange(120) / 8 + i) for i in range(25)}, index=pd.date_range("2015-10-10", periods=120, freq="7D"))
+    return {("covid", "admissions"): x, ("covid", "er"): x / 1e5, ("rsv", "admissions"): x, ("rsv", "er"): x / 1e5, ("flu", "history"): old}
+
+
+def test_network_forecasts_and_ignores_later_weeks_of_other_epidemics():
+    pytest.importorskip("torch")
+    network = MODELS["network"](["admissions_growth", "admissions_level", "season"], seeds=1, passes_all=1, passes_flu=1)
+    def forecast(other):
+        h = fake_history()
+        h.other = other
+        return network.forecast(h.snapshot(REF.date()), "36")
+    a, b = other_epidemics(), other_epidemics()
+    late = b["covid", "admissions"].index >= REF - pd.Timedelta(weeks=1)
+    assert late.any()
+    b["covid", "admissions"].loc[late] *= 50
+    first = forecast(a)
+    assert first.shape == (4, 23) and (np.diff(first, axis=1) >= 0).all() and (first >= 0).all()
+    assert np.array_equal(first, forecast(a))
+    assert first[:, 11] == pytest.approx(forecast(b)[:, 11], rel=0.02)
+
+
+def test_average_goes_on_without_the_network():
+    flat, network = MODELS["flat"](), MODELS["network"](["season"])
+    snap = fake_history().snapshot(REF.date())   # no data on other epidemics
+    assert np.allclose(MODELS["average"]([flat, network], [0.65, 0.35]).forecast(snap, "36"), flat.forecast(snap, "36"))
+    assert "network warning" in snap.cache
+    config = {**load_config(), "locales": {k: False for k in CODES if k != "NY"}}
+    table = build(config, snap)
+    assert len(table[table["target"] == ADMISSIONS]) == 92
+    assert any("neural network was left out" in p for p in weekly.problems(config, snap, table))
