@@ -81,12 +81,16 @@ weighted interval score (WIS), in patient counts, so large states such as Califo
      Backtest vs the old half-and-half: 2023-26 0.952 (log) / 0.962 (counts); 2026-27, held back to check, 0.975 / 0.957, 35 of 52
      states better. Different models' mistakes partly cancel; quantile trees carry the most weight.
 5. **Turn growth into counts.** Corrected newest week x predicted growth, for each quantile and horizon.
-5b. **ER visits too** (`er_visits = true` under `[submission]`). The ER share keeps the old half-and-half models (`[er]` in
+5b. **ER visits too** (`er_visits = true` under `[submission]`). Half of the ER share comes from the old half-and-half models (`[er]` in
    `locales.toml`; New York and California with their own-past regression), because the flat line forecasts admissions only. Those
    models and inputs (including corrected admissions) are run a second time predicting growth of the ER flu share instead of admissions (each model's `target`
    setting, `localeflu/submission.py: for_target`). Written as the hub target `wk inc flu prop ed visits`, shares 0-1.
    Locations whose latest ER share is not reported (lately FL, SC; PR never) are left out of this part only.
-   Backtest on 2026-27 (Oct 10 - Dec 19): 2nd of 24 models by relative WIS (log 0.396 vs NAU-ABERT 0.389, CDC ensemble 0.408).
+   The other half comes from a neural network of its own (`localeflu/models/er_network.py`, since December 29, 2026), for all locations and the US.
+   It is built like the admissions network, but learns from flu, COVID-19 and RSV ER shares and the flu seasons since 2010.
+   Backtest vs without it (80 rounds, October to May, log): states 2024-25 0.854, fall 2025 0.839, past year 0.914; US 0.667, 0.583, 0.808.
+   Before December 2025 there are no dated copies of the ER shares, so those rounds used later-corrected values.
+   Backtest without the network on 2026-27 (Oct 10 - Dec 19): 2nd of 24 models by relative WIS (log 0.396 vs NAU-ABERT 0.389, CDC ensemble 0.408).
 6. **Submit** (`localeflu/weekly.py`, `localeflu/hub_pr.py`, `.github/workflows/weekly.yml`). A GitHub job runs on Wednesday,
    waits for the data, checks it, saves one CSV per hub model and opens one pull request each to the CDC hub (see below). Moved deadlines are listed under
    `[deadlines]` in `locales.toml`.
@@ -103,7 +107,7 @@ From the 2026-12-26 round (deadline Monday December 28), the job sends three mod
 
 | Hub model | What | Ensemble |
 |---|---|---|
-| `kawrydav-halfhalf` | the blend above (version 3.0, with the neural network), plus ER-share forecasts | designated |
+| `kawrydav-halfhalf` | the blend above (version 3.1, with the neural network), plus ER-share forecasts with their own network | designated |
 | `kawrydav-qhalf` | half regression (`shared_start`; own past for NY, CA), half quantile trees; admissions only | not designated |
 | `kawrydav-hh_orig` | the previous live model, half regression, half trees; admissions only | not designated |
 

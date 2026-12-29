@@ -16,7 +16,7 @@ from localeflu.locales import CODES
 from localeflu.models import MODELS, trees
 from localeflu.models.ridge_growth import ridge, weighted_quantiles
 from localeflu.scoring import LEVELS, QUICK_LEVELS, fill_levels, wis
-from localeflu.submission import build, build_model, hub_models, load_config, locale_models
+from localeflu.submission import build, build_model, for_target, hub_models, load_config, locale_models
 
 REF = pd.Timestamp("2026-01-10")
 
@@ -60,7 +60,7 @@ def test_snapshot_uses_only_what_was_known():
 @pytest.mark.parametrize("recipe", load_config()["recipes"])
 def test_later_data_cannot_change_a_forecast(recipe):
     m = build_model(load_config(), recipe)
-    if recipe == "network":
+    if recipe in ("network", "er_network"):
         pytest.importorskip("torch")
     def forecast(after):
         h = fake_history(after)
@@ -242,7 +242,7 @@ def test_download_retries_temporary_errors_but_not_missing_files(monkeypatch):
 
 
 def test_weekly_job_waits_saves_once_and_raises_alarms(tmp_path):
-    config = {**load_config(), "locales": {k: False for k in CODES if k != "NY"}}
+    config = {**load_config(), "locales": {k: False for k in CODES if k != "NY"}, "er": {"default": "trees"}}
     config["recipes"] = {**config["recipes"], "trees": {**config["recipes"]["trees"], "weather": False},
                          "qtrees": {**config["recipes"]["qtrees"], "weather": False},
                          "blend": {"model": "average", "average_of": ["trees", "qtrees", "flat"]}}   # made-up data has none
@@ -268,7 +268,7 @@ def test_moved_deadline_waits_for_monday_s_er_visits_and_still_forecasts_that_we
     from datetime import date
     from localeflu import hub_pr
     from localeflu.submission import current_round
-    config = {**load_config(), "locales": {k: False for k in CODES if k != "NY"}, "deadlines": {"2026-01-10": date(2026, 1, 12)}}
+    config = {**load_config(), "locales": {k: False for k in CODES if k != "NY"}, "deadlines": {"2026-01-10": date(2026, 1, 12)}, "er": {"default": "trees"}}
     config["recipes"] = {**config["recipes"], "trees": {**config["recipes"]["trees"], "weather": False},
                          "qtrees": {**config["recipes"]["qtrees"], "weather": False},
                          "blend": {"model": "average", "average_of": ["trees", "qtrees", "flat"]}}
@@ -579,3 +579,31 @@ def test_average_goes_on_without_the_network():
     table = build(config, snap)
     assert len(table[table["target"] == ADMISSIONS]) == 92
     assert any("neural network was left out" in p for p in weekly.problems(config, snap, table))
+
+
+def test_er_network_forecasts_shares_and_ignores_later_weeks_of_other_epidemics():
+    pytest.importorskip("torch")
+    network = MODELS["er_network"](["admissions_growth", "season", "er_growth"], seeds=1, passes_all=1, passes_flu=1)
+    def forecast(other, location="36"):
+        h = fake_history()
+        h.other = other
+        return network.forecast(h.snapshot(REF.date()), location)
+    a, b = other_epidemics(), other_epidemics()
+    b["covid", "er"].loc[b["covid", "er"].index >= REF - pd.Timedelta(weeks=1)] *= 50
+    for location in ("36", "US"):
+        q = forecast(a, location)
+        assert q.shape == (4, 23) and (np.diff(q, axis=1) >= 0).all() and (q >= 0).all() and (q <= 1).all()
+        assert 0.001 < q[0, 11] < 0.2
+        assert q[:, 11] == pytest.approx(forecast(b, location)[:, 11], rel=0.05)
+    with pytest.raises(ValueError):
+        forecast(a, "06")   # no ER share
+
+
+def test_er_forecasts_are_half_network_and_go_on_without_it(monkeypatch):
+    config, snap = load_config(), fake_history().snapshot(REF.date())
+    model = for_target(build_model(config, "er_blend_us"), "er")
+    without = for_target(build_model(config, "admissions_er"), "er").forecast(snap, "US")
+    assert np.allclose(model.forecast(snap, "US"), without) and "network warning" in snap.cache   # no data on other epidemics
+    monkeypatch.setattr(MODELS["er_network"], "predict", lambda self, s: {"US": np.full((4, 23), np.log(0.1 + 1e-4))})
+    assert np.allclose(model.forecast(snap, "US"), (without + 0.1) / 2)
+    assert set(config["er"]["locales"]) == {"NY", "CA", "US"}
