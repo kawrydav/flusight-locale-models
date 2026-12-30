@@ -161,11 +161,13 @@ locales = { NY = "er_blend_own_past", CA = "er_blend_own_past", US = "er_blend_u
 # --- 100 possible futures per place, the hub's optional "sample" format (paths.py); remove this section to stop sending them ---
 # Main model only. How a miss in one week goes with a miss in another: correlations for weeks 1-2, 1-3, 1-4, 2-3, 2-4, 3-4, from our past
 # forecasts (since October 2023; ER visits since October 2024). They change nothing in the forecast's quantiles.
-[paths]
-adm_states = [0.62, 0.51, 0.41, 0.74, 0.63, 0.80]
-adm_us = [0.86, 0.71, 0.57, 0.91, 0.78, 0.93]
-er_states = [0.73, 0.57, 0.42, 0.80, 0.63, 0.84]
-er_us = [0.87, 0.67, 0.52, 0.89, 0.69, 0.89]
+# PAUSED since December 31, 2026: the hub asks teams not to send samples that are only drawn from their quantile forecasts, nor national samples
+# from a forecast that sums the states' separate ones (as half of ours does). To be settled first.
+# [paths]
+# adm_states = [0.62, 0.51, 0.41, 0.74, 0.63, 0.80]
+# adm_us = [0.86, 0.71, 0.57, 0.91, 0.78, 0.93]
+# er_states = [0.73, 0.57, 0.42, 0.80, 0.63, 0.84]
+# er_us = [0.87, 0.67, 0.52, 0.89, 0.69, 0.89]
 
 # --- More models sent to the hub each week ---
 # Each is a separate hub model (kawrydav-<name>) with its own metadata in hub/, forecast file and pull request.

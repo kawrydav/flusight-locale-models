@@ -761,7 +761,7 @@ def test_forecast_is_sent_without_paths_if_they_fail(capsys):
 
 
 def test_only_the_main_model_sends_paths():
-    main, *others = hub_models(load_config())
+    main, *others = hub_models({**load_config(), "paths": {"adm_states": [0.5] * 6}})
     assert "paths" in main and others and not any("paths" in c for c in others)
 
 

@@ -119,6 +119,8 @@ A backtest of every locale takes a few minutes, mostly for the trees.
 
 ## Sample paths
 
+**Paused** since December 31, 2026, while we check them against the hub's guidance for samples; none are sent.
+
 Along with the ranges, the main model sends the hub 100 possible futures for each place and target (`paths.py`, settings under `[paths]`). Each week's 100 values are read off that week's
 range, so they hold the same forecast. How the weeks go together was learned from where the real numbers fell in our past forecasts' ranges: six
 correlations each for the states and the US (a Gaussian copula). The paths are added when the forecast is sent and not saved here; the same
