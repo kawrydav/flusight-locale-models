@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
+from . import rates
 from .corrections import NewestWeek
 from .data import ADMISSIONS, ER, WEEK, Snapshot
 from .locales import CODES
@@ -32,7 +33,7 @@ def hub_models(config: dict) -> list[dict]:
     out = [config]
     for name, v in config.get("variants", {}).items():
         c = copy.deepcopy(config)
-        c["submission"] = {**c["submission"], "model": name, "er_visits": v.get("er_visits", False)}
+        c["submission"] = {**c["submission"], "model": name, "er_visits": v.get("er_visits", False), "rate_change": False}
         c["default"] = {"recipe": v["default"]}
         c["locales"] = dict(v.get("locales", {}))
         c.pop("variants")
@@ -147,6 +148,11 @@ def build(config: dict, snap: Snapshot, horizons=(0, 1, 2, 3), er: bool | None =
         s = pd.concat(share, ignore_index=True)
         check(s, whole=False)
         table = pd.concat([table, s.astype({"value": object})], ignore_index=True)
+    if config["submission"].get("rate_change", False):
+        try:   # a problem with this optional part must not stop the rest
+            table = pd.concat([table.astype(object), rates.rows(snap, table[table["target"] == ADMISSIONS]).astype(object)], ignore_index=True)
+        except Exception as e:
+            print(f"WARNING: no rate change forecast: {e}")
     return table
 
 

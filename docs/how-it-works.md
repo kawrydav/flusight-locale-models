@@ -140,6 +140,11 @@ own revision rate.
 - Scores are reported as ratios against the live model (below 1 = better), on log and count scale.
 - The test harness and every idea tried are in the local research folder `flusight-data` (`IDEAS.md`, `scripts/`).
 
+## Rate change (since the round of January 9, 2027)
+
+The main model's chances of a large decrease, decrease, stable, increase or large increase per 100,000 people, for the four weeks (`rates.py`). They are read off the
+admissions quantiles, against the corrected newest week, which is taken as certain.
+
 ## Sample paths (built December 31, 2026; paused, not sent)
 
 The main model also sends 100 possible futures per place and target (`paths.py`). Each week's 100 values are read off that week's quantiles, so the

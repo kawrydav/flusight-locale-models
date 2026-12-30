@@ -184,18 +184,19 @@ def test_history_finds_each_week_s_first_release():
 def test_submission_format():
     only_ny = {**load_config(), "locales": {k: False for k in CODES if k != "NY"}}
     t = build(only_ny, fake_history().snapshot(REF))
-    assert len(t) == 2 * 4 * 23 and set(t["location"]) == {"36"} and set(t["horizon"]) == {0, 1, 2, 3}
+    assert len(t) == 2 * 4 * 23 + 4 * 5 and set(t["location"]) == {"36"} and set(t["horizon"]) == {0, 1, 2, 3}
     assert (pd.to_datetime(t["target_end_date"]) - REF).dt.days.eq(7 * t["horizon"]).all()
     a, e = t[t["target"] == ADMISSIONS], t[t["target"] == ER]
     assert len(a) == len(e) == 4 * 23
     assert all(isinstance(v, (int, np.integer)) for v in a["value"])                 # whole numbers for admissions
     v = e["value"].to_numpy(dtype=float).reshape(4, 23)
     assert ((v >= 0) & (v <= 1)).all() and (np.diff(v, axis=1) >= 0).all()           # shares, in increasing order
-    assert build({**only_ny, "submission": {**only_ny["submission"], "er_visits": False}}, fake_history().snapshot(REF))["target"].eq(ADMISSIONS).all()
+    assert build({**only_ny, "submission": {**only_ny["submission"], "er_visits": False, "rate_change": False}}, fake_history().snapshot(REF))["target"].eq(ADMISSIONS).all()
 
 
 def test_er_forecast_does_not_change_admissions_and_skips_places_without_er():
-    only_ny = {**load_config(), "locales": {k: False for k in CODES if k != "NY"}}
+    c = load_config()
+    only_ny = {**c, "locales": {k: False for k in CODES if k != "NY"}, "submission": {**c["submission"], "rate_change": False}}
     with_er, without = build(only_ny, fake_history().snapshot(REF), er=True), build(only_ny, fake_history().snapshot(REF), er=False)
     assert with_er[with_er["target"] == ADMISSIONS].reset_index(drop=True).equals(without)
     snap = fake_history().snapshot(REF)
@@ -768,3 +769,35 @@ def test_only_the_main_model_sends_paths():
 def test_er_paths_stay_below_the_hub_limit():
     from localeflu import paths
     assert paths.values(np.linspace(0.1, 0.25, 23), ER).max() == 0.25
+
+
+def test_rate_change_categories_follow_the_hub_limits():
+    from localeflu.rates import PEOPLE, category, chances
+    assert len(PEOPLE) == len(CODES) and PEOPLE["12"] == 23372215 and PEOPLE["US"] == 340110988
+    # Florida, first week: stable below 0.3 per 100,000 (70.1 people), large from 1.7 (397.3)
+    assert category([-398, -397, -71, -70, 0, 70, 71, 397, 398], "12", 0).tolist() == [0, 1, 1, 2, 2, 2, 3, 3, 4]
+    assert category([9, 10, -9, -10, 30], "56", 0).tolist() == [2, 4, 2, 0, 4]   # Wyoming: fewer than 10 admissions is always stable
+    assert category([163, 164, 934, 935], "12", 2).tolist() == [2, 3, 3, 4]
+    p = chances(np.linspace(1000, 3000, 23), 1000, "12", 0)
+    assert abs(p.sum() - 1) < 1e-9 and p[:2].sum() < 0.02 and p[4] > 0.7
+    assert chances(np.full(23, 500.0), 500, "12", 3).tolist() == [0, 0, 1, 0, 0]
+
+
+def test_rate_change_is_added_for_the_main_model_only(monkeypatch):
+    from localeflu import rates, submission
+    day = pd.Timestamp("2027-01-02")
+    weeks = pd.date_range(end=day - pd.Timedelta(weeks=1), periods=3, freq="7D")
+    snap = Snapshot(day, pd.DataFrame(500.0, index=weeks, columns=["12"]), pd.DataFrame(), True)
+
+    class Fixed:
+        def forecast(self, snap, location, horizons):
+            return np.tile(np.linspace(400, 900, 23), (len(horizons), 1))
+    monkeypatch.setattr(submission, "locale_models", lambda config: {"FL": Fixed()})
+    plain, full = (build({"submission": {"rate_change": on}}, snap) for on in (False, True))
+    extra = full[full["target"] == rates.RATE]
+    assert len(full) == len(plain) + 4 * 5 and full.iloc[:len(plain)].astype(str).equals(plain.astype(str))
+    assert set(extra["output_type"]) == {"pmf"} and (extra.groupby("horizon")["value"].sum().astype(float) - 1).abs().max() < 1e-9
+    monkeypatch.setattr(rates, "rows", lambda *a: 1 / 0)   # a failure leaves the rest as it is
+    assert len(build({"submission": {"rate_change": True}}, snap)) == len(plain)
+    main, *others = hub_models(load_config())
+    assert main["submission"]["rate_change"] and not any(c["submission"]["rate_change"] for c in others)

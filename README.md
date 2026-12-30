@@ -117,6 +117,12 @@ These are backtests, so expect live results to be somewhat worse:
 
 A backtest of every locale takes a few minutes, mostly for the trees.
 
+## Rate change
+
+The main model also gives the chances of a large decrease, decrease, stable, increase or large increase from the newest published week (`rates.py`), read off the
+admissions forecast and our estimate of that week's final value. Average error (ranked probability score) in the states over 11 rounds of fall 2026: 9% below the hub ensemble's
+(ours is a backtest).
+
 ## Sample paths
 
 **Paused** since December 31, 2026, while we check them against the hub's guidance for samples; none are sent.
