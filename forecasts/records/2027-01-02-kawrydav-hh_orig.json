@@ -1,0 +1,241 @@
+{
+ "forecast": "2027-01-02-kawrydav-hh_orig.csv",
+ "forecast_fingerprint": "1d74cd9cd605cb377bf384d6ce672b7a2b1e6224d3bc2bcc2d3593c4a2788f33",
+ "made": "2026-12-30 21:20 UTC",
+ "made_on": "https://github.com/kawrydav/flusight-locale-models/actions/runs/52841475953",
+ "code": {
+  "commit": "1a624a754601e885ee403c1818ebe36fa9188a8a",
+  "changed_since_commit": [],
+  "fingerprint": "8bd32ebcd9ac93d00cec9fd168042c64672d7d8e973135d243fe9e09ee464885"
+ },
+ "software": {
+  "python": "3.12.16",
+  "system": "Linux x86_64",
+  "numpy": "2.6.0",
+  "pandas": "3.1.2",
+  "pyarrow": "27.0.0",
+  "scipy": "1.18.1",
+  "lightgbm": "4.7.0",
+  "torch": "2.16.0+cpu"
+ },
+ "inputs": {
+  "hospitals-live.csv": "00e3f428940065c2ad77eef95237828d5bb133ff839befc91cc01bf8201c89a7",
+  "other-viruses.parquet": "ab7d7d7159e03f21d2f22b26b1f0b731dbbd76f27ece152d65d5e8a9b8c31213",
+  "time-series.parquet": "1e3dc3bbafb641c8a13993e108e2eb8acb32d1e7cb68e17e6711432823e6acbe",
+  "weather-forecast.parquet": "7a487e846ffb7f31193247c0029b9b7c2102ff6b6cd951dcd73e8f3faf7d3e70",
+  "weather.parquet": "4e2995714ecfa684e596d5c976cf0a1df8790ec51451cd9170481c8912a12bba"
+ },
+ "settings": {
+  "submission": {
+   "team": "kawrydav",
+   "model": "hh_orig",
+   "fork": "kawrydav/FluSight-forecast-hub",
+   "er_visits": false
+  },
+  "deadlines": {
+   "2026-12-26": "2026-12-28",
+   "2027-01-02": "2027-01-04"
+  },
+  "correction": {
+   "newest_week": true,
+   "by_hospitals": true,
+   "er_visits": true,
+   "second_week": true,
+   "bad_below": 0.25,
+   "cutoff": 3.0,
+   "min_weeks": 20
+  },
+  "recipes": {
+   "admissions_only": {
+    "model": "ridge_growth",
+    "clues": [
+     "admissions_growth",
+     "admissions_level",
+     "national_growth",
+     "season"
+    ]
+   },
+   "admissions_er": {
+    "model": "ridge_growth",
+    "clues": [
+     "admissions_growth",
+     "admissions_level",
+     "national_growth",
+     "season",
+     "er_growth",
+     "er_vs_admissions",
+     "er_level",
+     "er_burden"
+    ]
+   },
+   "shared_start": {
+    "model": "shared_start",
+    "clues": [
+     "admissions_growth",
+     "admissions_level",
+     "national_growth",
+     "season",
+     "er_growth",
+     "er_vs_admissions",
+     "er_level",
+     "er_burden"
+    ],
+    "pull": 300.0
+   },
+   "trees": {
+    "model": "trees",
+    "clues": [
+     "admissions_growth",
+     "admissions_level",
+     "national_growth",
+     "season",
+     "er_growth",
+     "er_vs_admissions",
+     "er_level",
+     "er_burden"
+    ],
+    "pull": 300.0,
+    "weather": true,
+    "humidity_ahead": true
+   },
+   "half_and_half": {
+    "model": "average",
+    "average_of": [
+     "shared_start",
+     "trees"
+    ]
+   },
+   "half_and_half_own_past": {
+    "model": "average",
+    "average_of": [
+     "admissions_er",
+     "trees"
+    ]
+   },
+   "qtrees": {
+    "model": "quantile_trees",
+    "clues": [
+     "admissions_growth",
+     "admissions_level",
+     "national_growth",
+     "season",
+     "er_growth",
+     "er_vs_admissions",
+     "er_level",
+     "er_burden"
+    ],
+    "weather": true,
+    "humidity_ahead": true
+   },
+   "half_and_half_q": {
+    "model": "average",
+    "average_of": [
+     "shared_start",
+     "qtrees"
+    ]
+   },
+   "half_and_half_q_own_past": {
+    "model": "average",
+    "average_of": [
+     "admissions_er",
+     "qtrees"
+    ]
+   },
+   "flat": {
+    "model": "flat"
+   },
+   "network": {
+    "model": "network",
+    "clues": [
+     "admissions_growth",
+     "admissions_level",
+     "national_growth",
+     "season",
+     "er_growth",
+     "er_vs_admissions",
+     "er_level",
+     "er_burden"
+    ],
+    "weather": true,
+    "humidity_ahead": true
+   },
+   "blend": {
+    "model": "average",
+    "average_of": [
+     "admissions_er",
+     "shared_start",
+     "trees",
+     "qtrees",
+     "flat",
+     "network"
+    ],
+    "weights": [
+     0.078,
+     0.1495,
+     0.065,
+     0.299,
+     0.0585,
+     0.35
+    ]
+   },
+   "states_added_up": {
+    "model": "state_sum",
+    "states": "blend"
+   },
+   "us_blend": {
+    "model": "average",
+    "average_of": [
+     "admissions_er",
+     "states_added_up"
+    ]
+   },
+   "er_network": {
+    "model": "er_network",
+    "clues": [
+     "admissions_growth",
+     "admissions_level",
+     "national_growth",
+     "season",
+     "er_growth",
+     "er_vs_admissions",
+     "er_level",
+     "er_burden"
+    ],
+    "weather": true,
+    "humidity_ahead": true
+   },
+   "er_blend": {
+    "model": "average",
+    "average_of": [
+     "half_and_half",
+     "er_network"
+    ]
+   },
+   "er_blend_own_past": {
+    "model": "average",
+    "average_of": [
+     "half_and_half_own_past",
+     "er_network"
+    ]
+   },
+   "er_blend_us": {
+    "model": "average",
+    "average_of": [
+     "admissions_er",
+     "er_network"
+    ]
+   }
+  },
+  "default": {
+   "recipe": "half_and_half"
+  },
+  "locales": {
+   "NY": "half_and_half_own_past",
+   "CA": "half_and_half_own_past",
+   "US": "admissions_er"
+  }
+ },
+ "printed": [
+  "Saved 2027-01-02-kawrydav-hh_orig.csv: 53 locales, 4876 rows"
+ ]
+}
