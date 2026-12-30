@@ -1,4 +1,4 @@
-"""python -m localeflu update | forecast [--date YYYY-MM-DD] | backtest [--locales NY,CA] [--recipes NAME,NAME] | weekly | submit
+"""python -m localeflu update | forecast [--date YYYY-MM-DD] | backtest [--locales NY,CA] [--recipes NAME,NAME] | weekly | submit | score [YYYY-MM-DD]
                    | plot [--season 2026] [--locales NY,US] [--replay] [--latest] [--steps] [--seasons]"""
 import argparse
 from datetime import date, datetime, timedelta
@@ -33,7 +33,13 @@ def main():
     g.add_argument("--latest", action="store_true", help="only the newest forecast, not the earlier weeks' guesses (in plots/SEASON/latest/)")
     g.add_argument("--seasons", action="store_true", help="real curves of every season on one chart, no forecasts (in plots/seasons/; needs --locales)")
     g.add_argument("--steps", action="store_true", help="one panel per forecast week, left to right (in plots/SEASON/steps/; needs --locales)")
+    c = sub.add_parser("score", help="provisional score of one round against all other teams (run update first)")
+    c.add_argument("round", nargs="?", help="the round's Saturday (default: the newest week with published numbers)")
     a = p.parse_args()
+    if a.cmd == "score":
+        from . import score
+        score.report(a.round)
+        return
     if a.cmd == "submit":
         config, gh = load_config(), hub_pr.from_env()
         if gh is None:

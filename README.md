@@ -31,6 +31,7 @@ Needs Python 3.11 or newer.
 
     python -m localeflu update       # download the latest data
     python -m localeflu forecast     # write this week's file to forecasts/
+    python -m localeflu score        # provisional score of the newest round against all other teams (or: score 2026-12-26)
     python -m localeflu backtest     # score on past seasons
     python -m localeflu plot         # pictures of this season, admissions with our forecasts, saved in plots/
     pytest                           # run the tests
