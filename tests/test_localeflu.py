@@ -678,3 +678,19 @@ def test_the_us_total_is_half_the_states_added_up(capsys):
     assert np.allclose(half.forecast(snap, "US"), 1080)
     without = Average([Own(), StateSum(Doubling(20))])   # too few states: the regression alone
     assert np.allclose(without.forecast(snap, "US"), 80) and "without the sum of the states" in capsys.readouterr().out and "states warning" in snap.cache
+
+
+def test_a_failed_report_is_replaced_only_if_most_beds_are_missing():
+    weeks = pd.date_range("2026-01-03", periods=6, freq="7D")
+    now = pd.DataFrame({k: [100.0] * 6 for k in ("01", "36", "48", "06")}, weeks)
+    now.loc[weeks[-1], ["01", "36", "48"]] = 6   # 48 stands for a state whose reporting is unknown
+    now["06"] = 1000.0
+    for k in ("12", "13", "17", "42"):
+        now[k] = 200.0
+    er = pd.DataFrame(0.05, weeks, now.columns)
+    factor = pd.Series({"01": 20.0, "36": 1.2, "06": 20.0})
+    rule = lambda **k: NewestWeek(**({"bad_below": .25} | k)).failures(now, er, factor).round(6).to_dict()
+    assert rule() == {"01": 100.0}
+    assert rule(bad_below=0) == {}
+    er.loc[weeks[-1], "01"] = 0.02
+    assert rule() == {}   # ER visits fell as well: the drop is real

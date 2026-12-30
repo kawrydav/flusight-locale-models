@@ -27,6 +27,10 @@ class NewestWeek:
     second_week: bool = False   # the same for the week before the newest (needs by_hospitals)
     by_hospitals: bool = False  # use the hospitals reporting and their beds, where known
     er_visits: bool = False     # also raise the newest ER visit shares, by their typical revision (er_revisions.py)
+    bad_below: float = 0.0      # a newest week below this share of the expected number (see failures) is a reporting failure (0: never)
+    er_above: float = 0.7       # ... unless the ER share itself fell below this share of the week before
+    min_expected: float = 20.0  # ... and only where at least this many admissions were expected
+    bad_missing: float = 2.0    # ... and the state's usual beds (or hospitals) are at least this many times those reporting: 2 = half are missing
 
     def table(self, first: pd.DataFrame, released: pd.DataFrame, now: pd.DataFrame, deadline) -> pd.DataFrame:
         """first: first published value of each week (rows) and location (columns); released: when it was published;
@@ -46,6 +50,23 @@ class NewestWeek:
         own = (w.sum() >= self.min_weeks) & ((mean - overall).abs() >= self.cutoff * se)
         return pd.DataFrame({"revision": np.where(own, mean, overall), "source": np.where(own, "own", "all states"),
                              "own_average": mean, "weeks": w.sum()}).fillna({"revision": overall})
+
+    def failures(self, now: pd.DataFrame, er: pd.DataFrame, factor: pd.Series) -> pd.Series:
+        """States whose newest number is implausibly low, such as 1 after 126, with a stand-in for it: the lower of last week's number
+        and the median of the four weeks before the newest, moved by the median state's growth this week. A drop that most states
+        share is therefore not a failure. Nor is one where most hospitals have reported, or where that is not known (`factor`, from hospitals.py)."""
+        states = [c for c in now.columns if c != "US"]
+        x = now[states]
+        if self.bad_below <= 0 or len(x) < 5:
+            return pd.Series(dtype=float)
+        last, before = x.iloc[-1], x.iloc[-2]
+        expected = np.minimum(before, x.iloc[-5:-1].median())
+        growth = np.nanmedian((np.log1p(last) - np.log1p(before))[before >= self.min_expected]) if (before >= self.min_expected).any() else 0.0
+        share = er.reindex(index=x.index[-2:], columns=states)
+        steady = ~(share.iloc[-1] / share.iloc[-2] <= self.er_above)   # no ER data: judged on admissions alone
+        bad = (expected >= self.min_expected) & ((last + 1) / (expected + 1) < self.bad_below * np.exp(min(growth, 0))) & steady
+        bad &= factor.reindex(states) >= self.bad_missing
+        return np.expm1(np.log1p(expected[bad]) + growth)
 
     def use_hospitals(self, now: pd.DataFrame, table: pd.DataFrame, factor: pd.Series, skip=()) -> pd.DataFrame:
         """The same table with revisions from the hospitals reporting (`factor`, by location) where known. The US number is raised by

@@ -156,9 +156,17 @@ class History:
             er = er_revisions.corrected(self.er, max(recent), deadline, cache=self.__dict__.setdefault("_er_ages", {}))
         first, released = self.first_releases()
         published, before = adm.iloc[-1], adm.iloc[-2]
+        reporting = hospitals.factors(self.hospitals, published)
+        failed = correction.failures(adm, er, reporting)
+        if len(failed):
+            adm = adm.copy()
+            adm.loc[adm.index[-1], failed.index] = failed
+            if "US" in adm:   # the published total holds the failed numbers
+                adm.loc[adm.index[-1], "US"] += (failed - published[failed.index]).sum()
+            print(f"NOTE: failed report replaced: {', '.join(f'{k}: {published[k]:.0f} -> {v:.0f}' for k, v in failed.items())}")
         adm = correction.raise_second_week(adm, hospitals.factors(self.hospitals, before, weeks_old=1))
         table = correction.table(first, released, adm, deadline)
-        table = correction.use_hospitals(adm, table, hospitals.factors(self.hospitals, published))
+        table = correction.use_hospitals(adm, table, reporting, skip=failed.index)
         return Snapshot(ref, correction.apply(adm, table), er, bool(recent), revisions=table, weather=w, other=self.other)
 
 

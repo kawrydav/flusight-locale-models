@@ -22,6 +22,8 @@ weighted interval score (WIS), in patient counts, so large states such as Califo
    late hospitals report. The CDC also publishes how many beds the hospitals that have reported have (`localeflu/hospitals.py`), so each
    state's number is multiplied by usual beds / beds reporting: doubled if half of the usual beds are missing. It is never lowered. "Usual"
    is the median of the weeks 2 to 5 before. Where beds are not known, the number of hospitals is used the same way.
+   A nearly empty first report is too little to scale up: if a state's number is below a quarter of what the weeks before suggest and more
+   than half of its usual beds are missing, it is replaced by the expected number (`failures`, since December 30, 2026).
    The week before the newest is raised the same way, for the few hospitals still missing. The US number is raised by as much as all the states' numbers together.
    Where the counts are missing or belong to another release, the location's typical revision is used instead:
    - The revision is learned on older, settled weeks, at least 4 weeks old and up to 130 weeks back. June-August weeks count 0.3.

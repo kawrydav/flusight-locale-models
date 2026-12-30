@@ -27,6 +27,10 @@ by_hospitals = true
 # share, Dec 2025 - Nov 2026 where it is above 0.2%: 5.6% -> 3.7% in the states, 3.9% -> 1.3% for the US (against the number a month later).
 er_visits = true
 second_week = true
+# Added 2026-12-30: a state's newest number below this share of the expected one (such as 6 after 355), while more than half of its usual beds are
+# missing, is a failed report and is replaced by the expected one. On the releases of Sep 2023 - Dec 2026 this flagged 6 numbers, all really
+# wrong (final value 10 to 63 times the first). Without the condition on beds there were 2 false alarms (HI 4 -> 5, OK 6 -> 8).
+bad_below = 0.25
 cutoff = 3.0
 min_weeks = 20
 
