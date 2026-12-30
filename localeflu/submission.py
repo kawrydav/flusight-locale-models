@@ -37,6 +37,7 @@ def hub_models(config: dict) -> list[dict]:
         c["locales"] = dict(v.get("locales", {}))
         c.pop("variants")
         c.pop("er", None)
+        c.pop("paths", None)   # sample paths come from the main model only
         out.append(c)
     return out
 

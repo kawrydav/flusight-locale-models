@@ -140,6 +140,12 @@ own revision rate.
 - Scores are reported as ratios against the live model (below 1 = better), on log and count scale.
 - The test harness and every idea tried are in the local research folder `flusight-data` (`IDEAS.md`, `scripts/`).
 
+## Sample paths (since December 31, 2026)
+
+The main model also sends 100 possible futures per place and target (`paths.py`). Each week's 100 values are read off that week's quantiles, so the
+forecast is the same; six correlations each for the states and the US say how a miss in one week goes with a miss in another. They are added when the
+forecast is sent, not saved. `python -m localeflu score` compares them with other teams' paths (whole path, total, highest week, links).
+
 ## Things that are deliberately NOT in it
 
 Each of these was tested and did not help (details in `flusight-data/IDEAS.md`):

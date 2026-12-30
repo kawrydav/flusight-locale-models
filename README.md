@@ -117,6 +117,14 @@ These are backtests, so expect live results to be somewhat worse:
 
 A backtest of every locale takes a few minutes, mostly for the trees.
 
+## Sample paths
+
+Along with the ranges, the main model sends the hub 100 possible futures for each place and target (`paths.py`, settings under `[paths]`). Each week's 100 values are read off that week's
+range, so they hold the same forecast. How the weeks go together was learned from where the real numbers fell in our past forecasts' ranges: six
+correlations each for the states and the US (a Gaussian copula). The paths are added when the forecast is sent and not saved here; the same
+forecast always gives the same paths. `python -m localeflu score` also compares them with other teams' paths: the whole path (energy score), the
+total, the highest week, and the differences between weeks (variogram score).
+
 ## No ready-made forecasting models
 
 We decided on December 29, 2026 not to use pretrained, general-purpose forecasting models such as Amazon's Chronos. Anyone can run those as they

@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import data, hospitals
+from . import data, hospitals, paths
 from .data import ADMISSIONS, ER, WEEK, History
 from .locales import CODES
 from .scoring import LEVELS, wis
@@ -50,7 +50,33 @@ def read(content: bytes, parquet: bool) -> dict[str, pd.DataFrame]:
     return {k: v for k, v in tables.items() if len(v)}
 
 
-def forecasts(saturday: pd.Timestamp, folder: Path) -> dict[str, dict[str, pd.DataFrame]]:
+def read_paths(content: bytes, parquet: bool) -> dict[str, dict[str, np.ndarray]]:
+    """One team's sample paths as {target: {location: (paths, 4 weeks)}}."""
+    t = pd.read_parquet(io.BytesIO(content)) if parquet else pd.read_csv(io.BytesIO(content), dtype={"location": str, "output_type_id": str}, low_memory=False)
+    t = t[(t["output_type"] == "sample") & t["target"].isin(SCALES)]
+    t = t.assign(location=t["location"].astype(str).str.zfill(2), horizon=pd.to_numeric(t["horizon"], errors="coerce"), value=pd.to_numeric(t["value"], errors="coerce"))
+    out = {}
+    for target, g in t[t["horizon"].between(0, 3)].groupby("target"):
+        w = g.pivot_table(index=["location", "output_type_id"], columns="horizon", values="value").reindex(columns=range(4))
+        out[target] = {k: np.maximum(x.to_numpy(dtype=float), 0) for k, x in w.groupby(level=0)}
+    return out
+
+
+def path_scores(sent: dict[str, dict[str, np.ndarray]], ours: str, truth: pd.DataFrame, saturday: pd.Timestamp, weeks: int, places, target: str) -> pd.DataFrame:
+    """Every team's paths over the first `weeks` weeks against ours: its error divided by ours over the places both have, so above 1 is worse than us."""
+    real = {p: truth[p].reindex(pd.date_range(saturday, periods=weeks, freq="7D")).to_numpy(dtype=float) for p in places if p in truth}
+    real = {p: y for p, y in real.items() if np.isfinite(y).all()}
+    mine = {p: paths.scores(sent[ours][p][:, :weeks], y, target) for p, y in real.items() if p in sent[ours]}
+    rows = {}
+    for model, x in sent.items():
+        both = [p for p in mine if p in x and len(x[p]) >= 50 and np.isfinite(x[p][:, :weeks]).all()]
+        if both and len(both) >= 0.75 * len(real):
+            rows[model] = (pd.DataFrame([paths.scores(x[p][:, :weeks], real[p], target) for p in both]).mean()
+                           / pd.DataFrame([mine[p] for p in both]).mean())
+    return pd.DataFrame(rows).T.sort_values("whole path")
+
+
+def forecasts(saturday: pd.Timestamp, folder: Path, read=read) -> dict[str, dict]:
     """{model: read(its file)} for the round. Files are kept in `folder` by content, so only new or changed ones are downloaded."""
     folder.mkdir(parents=True, exist_ok=True)
     with urllib.request.urlopen(f"https://api.github.com/repos/{REPO}/git/trees/main?recursive=1", timeout=60) as r:
@@ -156,3 +182,21 @@ def report(day: str | None = None) -> None:
                         if (CODES[k], h) in tables[model].index:
                             q = tables[model].loc[(CODES[k], h)]
                             print(f"  {k}  {f(q[0.5])} ({f(q[0.025])} - {f(q[0.975])}) | {f(published.at[week, CODES[k]])} | {f(corrected.at[week, CODES[k]])}")
+    print_paths(saturday, {ADMISSIONS: (history.admissions[released], fixed.admissions), ER: (er, fixed.er)})
+
+
+def print_paths(saturday: pd.Timestamp, truths: dict) -> None:
+    """The sample paths of all teams that sent them. Needs at least two known weeks, as one week says nothing about how weeks go together."""
+    sent = forecasts(saturday, data.DATA / "rounds", read_paths)
+    for target, (published, corrected) in truths.items():
+        teams = {m: x[target] for m, x in sent.items() if target in x}
+        weeks = sum(saturday + h * WEEK in published.index for h in range(4))
+        ours = next((m for m in teams if m.startswith(OURS)), None)
+        print(f"\n=== Sample paths, {target}: {len(teams)} models, {weeks} of 4 weeks known")
+        if ours is None or weeks < 2:
+            print("nothing to score: " + ("we sent no paths in this round" if ours is None else "at least two weeks must be known"))
+            continue
+        for label, truth in (("as published", published), ("corrected", corrected)):
+            for name, places in (("states", STATES), ("US", ["US"])):
+                t = path_scores(teams, ours, truth, saturday, weeks, places, target)
+                print(f"\n{name}, {label}: error relative to ours (above 1: worse than us)\n" + t.round(2).to_string())

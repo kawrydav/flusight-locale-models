@@ -6,6 +6,8 @@ Needs a GitHub token (classic, `public_repo`) in the FLUSIGHT_PR_TOKEN environme
 from __future__ import annotations
 
 import base64
+import hashlib
+import io
 import json
 import os
 import urllib.error
@@ -13,6 +15,9 @@ import urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import pandas as pd
+
+from . import paths
 from .submission import ROOT, current_round, due, file_name
 
 UPSTREAM = "cdcepi/FluSight-forecast-hub"
@@ -44,6 +49,26 @@ def model_id(config: dict) -> str:
     return f"{config['submission']['team']}-{config['submission']['model']}"
 
 
+def version(content: bytes) -> str:
+    """The name git gives to this content. Compared instead of the content itself, which GitHub leaves out for files over 1 MB."""
+    return hashlib.sha1(b"blob %d\0" % len(content) + content).hexdigest()
+
+
+def with_paths(config: dict, content: bytes) -> bytes:
+    """The saved forecast with the sample paths added, as it is sent to the hub. They are not saved here, because they can be made again from
+    the forecast at any time and are large. If something goes wrong, the forecast is sent without them."""
+    if "paths" not in config:
+        return content
+    try:
+        table = pd.read_csv(io.BytesIO(content), dtype=str)
+        full = paths.add(config, table)
+        paths.check(full)
+        return full.to_csv(index=False, lineterminator="\n").encode()
+    except Exception as e:
+        print(f"WARNING: sent without sample paths: {e}")
+        return content
+
+
 def file_on(gh: GitHub, repo: str, path: str, ref: str) -> tuple[bytes | None, str | None]:
     status, got = gh.call("GET", f"/repos/{repo}/contents/{path}?ref={ref}")
     if status != 200:
@@ -63,7 +88,7 @@ def send(gh: GitHub, fork: str, branch: str, files: dict[str, bytes], title: str
         gh.call("POST", f"/repos/{fork}/git/refs", {"ref": f"refs/heads/{branch}", "sha": main["object"]["sha"]})
     _, prs = gh.call("GET", f"/repos/{UPSTREAM}/pulls?head={owner}:{branch}&state=all")
     if prs and not any(p["state"] == "open" for p in prs):   # an earlier version was merged: an update must start from the hub's present files
-        if all(file_on(gh, fork, path, branch)[0] == content for path, content in files.items()):
+        if all(file_on(gh, fork, path, branch)[1] == version(content) for path, content in files.items()):
             return f"already sent: {prs[0]['html_url']}"
         _, main = gh.call("GET", f"/repos/{fork}/git/ref/heads/main")
         status, got = gh.call("PATCH", f"/repos/{fork}/git/refs/heads/{branch}", {"sha": main["object"]["sha"], "force": True})
@@ -71,8 +96,8 @@ def send(gh: GitHub, fork: str, branch: str, files: dict[str, bytes], title: str
             raise RuntimeError(f"could not restart {branch}: {status} {got}")
     changed = []
     for path, content in files.items():
-        old, sha = file_on(gh, fork, path, branch)
-        if old == content:
+        _, sha = file_on(gh, fork, path, branch)
+        if sha == version(content):
             continue
         put = {"message": f"{'Update' if sha else 'Add'} {Path(path).name}", "branch": branch,
                "content": base64.b64encode(content).decode()}
@@ -121,7 +146,7 @@ def submit(config: dict, gh: GitHub, now: datetime, folder: Path = ROOT / "forec
     if now >= due(config, saturday):
         print(f"Not sending {path.name}: the 11 PM Eastern deadline has passed")
         return 0
-    files = {f"model-output/{mid}/{path.name}": path.read_bytes()}
+    files = {f"model-output/{mid}/{path.name}": with_paths(config, path.read_bytes())}
     upstream_meta, _ = file_on(gh, UPSTREAM, meta_path, "main")
     if upstream_meta != meta:   # not merged yet (or changed): send it along, as the hub checks it with the forecast
         files[meta_path] = meta

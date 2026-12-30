@@ -390,7 +390,7 @@ class FakeGitHub:
         m = re.match(r"/repos/([^/]+/[^/]+)/contents/([^?]+)(?:\?ref=(.+))?", path)
         if m and method == "GET":
             got = self.files.get((m[1], m[3], m[2]))
-            return (200, {"content": self.b64.b64encode(got).decode(), "sha": "s"}) if got is not None else (404, None)
+            return (200, {"content": self.b64.b64encode(got).decode(), "sha": hub_pr.version(got)}) if got is not None else (404, None)
         if m and method == "PUT":
             assert ("sha" in body) == ((m[1], body["branch"], m[2]) in self.files)
             self.files[(m[1], body["branch"], m[2])] = self.b64.b64decode(body["content"])
@@ -705,3 +705,66 @@ def test_round_score():
     table = lambda center: pd.DataFrame(center + np.linspace(-20, 20, len(score.LEVELS)) * np.ones((len(index), 1)), index=index, columns=score.LEVELS)
     got = score.relative({score.BASELINE: table(150), "good": table(100), "few": table(100).loc[["01"]]}, truth, day, places, np.log1p)
     assert list(got.index) == ["good", score.BASELINE] and got["good"] < 0.5 and got[score.BASELINE] == 1
+
+
+def quantile_table():
+    """A made-up forecast for one state and the US, both targets, as it is read from a saved file."""
+    from localeflu import paths
+    rows = []
+    for target, center in ((paths.ADMISSIONS, 500.0), (paths.ER, 0.02)):
+        for place in ("06", "US"):
+            for h in range(4):
+                q = paths.unlog(paths.log(center, target) + (0.1 + 0.05 * h) * paths.Z, target)
+                rows += [("2027-01-02", target, h, place, str((pd.Timestamp("2027-01-02") + pd.Timedelta(weeks=h)).date()), "quantile", a, x)
+                         for a, x in zip(paths.LEVELS, q)]
+    return pd.DataFrame(rows, columns=["reference_date", "target", "horizon", "location", "target_end_date", "output_type", "output_type_id", "value"]).astype(str)
+
+
+def test_paths_hold_the_forecast_and_the_links():
+    """The 100 paths give back the forecast's quantiles, are linked as asked, can be drawn again exactly, and leave the forecast itself alone."""
+    from localeflu import paths
+    table = quantile_table()
+    config = {"paths": {k: [0.9, 0.8, 0.7, 0.9, 0.8, 0.9] for k in ("adm_states", "adm_us", "er_states", "er_us")}}
+    full = paths.add(config, table)
+    paths.check(full)
+    assert full.equals(paths.add(config, table)) and full.iloc[:len(table)].equals(table.astype(object))
+    s = full[full["output_type"] == "sample"]
+    assert len(s) == 2 * 2 * 4 * 100 and s["output_type_id"].nunique() == 2 * 2 * 100
+    x = s[(s["target"] == paths.ADMISSIONS) & (s["location"] == "06")].pivot(index="output_type_id", columns="horizon", values="value").to_numpy(float)
+    assert abs(np.quantile(x[:, 0], 0.025) - np.expm1(np.log1p(500) + 0.1 * paths.Z[1])) < 12
+    r = np.corrcoef(np.log(x).T)
+    assert r[0, 1] > 0.8 and r[0, 1] > r[0, 3] > 0.5
+    assert len(paths.add({}, table)) == len(table)   # no [paths] section: nothing is added
+
+
+def test_path_scores_prefer_the_right_paths():
+    from localeflu import paths, score
+    rng = np.random.default_rng(0)
+    q = paths.unlog(paths.log(500.0, paths.ADMISSIONS) + 0.2 * np.tile(paths.Z, (4, 1)), paths.ADMISSIONS)
+    linked, loose = (np.mean([list(paths.scores(paths.draw(q, paths.table(six), paths.ADMISSIONS, rng), y, paths.ADMISSIONS).values())
+                              for y in paths.draw(q, paths.table([0.9] * 6), paths.ADMISSIONS, np.random.default_rng(1))[::4]], axis=0) for six in ([0.9] * 6, [0.0] * 6))
+    assert (linked < loose).all()
+    assert abs(paths.crps(np.array([1.0, 3.0]), 2.0) - 0.5) < 1e-12 and abs(paths.energy(np.array([[1.0], [3.0]]), np.array([2.0])) - 0.5) < 1e-12
+    day = pd.Timestamp("2027-01-02")
+    truth = pd.DataFrame(500.0, index=pd.date_range(day, periods=4, freq="7D"), columns=["06"])
+    good = paths.draw(q, paths.table([0.9] * 6), paths.ADMISSIONS, rng)
+    got = score.path_scores({"us": {"06": good}, "far": {"06": good * 3}}, "us", truth, day, 4, ["06"], paths.ADMISSIONS)
+    assert (got.loc["us"] == 1).all() and got.loc["far", "whole path"] > 3
+
+
+def test_forecast_is_sent_without_paths_if_they_fail(capsys):
+    content = quantile_table().to_csv(index=False).encode()
+    config = {"paths": {"adm_states": [0.5] * 6}}
+    assert b",sample," in hub_pr.with_paths(config, content) and hub_pr.with_paths({}, content) == content
+    assert hub_pr.with_paths({"paths": {"adm_states": [2.0] * 6}}, content) == content and "WARNING" in capsys.readouterr().out
+    assert hub_pr.version(b"hello\n") == "ce013625030ba8dba906f756967f9e9ca394464a"   # as git names it
+
+
+def test_only_the_main_model_sends_paths():
+    main, *others = hub_models(load_config())
+    assert "paths" in main and others and not any("paths" in c for c in others)
+
+
+def test_er_paths_stay_below_the_hub_limit():
+    from localeflu import paths
+    assert paths.values(np.linspace(0.1, 0.25, 23), ER).max() == 0.25
