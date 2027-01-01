@@ -183,6 +183,4 @@ In backtests, the typical revision lowered error by about 2% on the log scale an
 
 Copyright (C) 2026 kawrydav
 
-This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License
-as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
-It comes with no warranty. See [LICENSE](LICENSE) for the full terms.
+The code is released under the [MIT License](LICENSE).
